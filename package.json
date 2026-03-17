@@ -1,0 +1,12 @@
+{
+  "name": "deepscan",
+  "version": "1.0.0",
+  "description": "DeepScan — Underwater Object Detection Dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}

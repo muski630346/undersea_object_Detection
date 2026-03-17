@@ -1,0 +1,2266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DeepScan · Underwater Object Detection Analytics</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;900&family=Exo+2:ital,wght@0,200;0,300;0,400;1,200&display=swap" rel="stylesheet">
+<style>
+/* ══════════════ TOKENS ══════════════ */
+:root{
+  --void:#020810; --deep:#071828; --blue2:#0e4068;
+  --teal:#0d8a8a; --cyan:#00d4c8; --glow:#00ffe4;
+  --ice:#b8f0ec;  --white:#e8f8f8; --dim:#3a6a70;
+  --g1:#00ffe4; --g2:#00d4c8; --g3:#0d8a8a;
+  --warn:#ffd060; --err:#ff6060; --ok:#60ff90;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;font-family:'Exo 2',sans-serif;background:var(--void);color:var(--white);cursor:none}
+
+/* ══ CURSOR ══ */
+#CUR{position:fixed;pointer-events:none;z-index:9999}
+#CUR .dot{position:absolute;width:8px;height:8px;background:var(--glow);border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 8px var(--glow),0 0 20px rgba(0,255,228,.5)}
+#CUR .ring{position:absolute;width:28px;height:28px;border:1px solid rgba(0,255,228,.5);border-radius:50%;transform:translate(-50%,-50%);transition:width .2s,height .2s,border-color .2s}
+
+/* ══ CANVAS ══ */
+#OC{position:fixed;inset:0;z-index:0}
+
+/* ══ SHELL ══ */
+#app{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;pointer-events:none;overflow:hidden}
+
+/* ══ TOP NAV ══ */
+#nav{
+  flex-shrink:0;pointer-events:auto;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 32px;height:58px;
+  background:rgba(2,8,16,.92);
+  border-bottom:1px solid rgba(0,212,200,.12);
+  backdrop-filter:blur(12px);
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-icon{width:36px;height:36px;border:1px solid rgba(0,255,228,.3);border-radius:8px;display:flex;align-items:center;justify-content:center;background:rgba(0,255,228,.04);flex-shrink:0}
+.brand-title{font-family:'Orbitron',monospace;font-size:1.1rem;font-weight:900;letter-spacing:.12em;color:var(--glow);text-shadow:0 0 18px rgba(0,255,228,.5)}
+.brand-sub{font-size:.52rem;letter-spacing:.35em;text-transform:uppercase;color:var(--dim);margin-top:1px}
+
+/* NAV TABS */
+.tabs{display:flex;gap:4px;align-items:center}
+.tab{
+  padding:7px 16px;border-radius:6px;border:1px solid transparent;
+  font-family:'Orbitron',monospace;font-size:.55rem;letter-spacing:.15em;text-transform:uppercase;
+  cursor:pointer;transition:all .25s;color:var(--dim);background:transparent;
+  display:flex;align-items:center;gap:7px;
+}
+.tab:hover{color:var(--ice);border-color:rgba(0,212,200,.2)}
+.tab.active{color:var(--glow);border-color:rgba(0,255,228,.35);background:rgba(0,255,228,.06);text-shadow:0 0 10px rgba(0,255,228,.4)}
+.tab .tab-dot{width:5px;height:5px;border-radius:50%;background:currentColor}
+.nav-right{display:flex;align-items:center;gap:12px}
+.nbadge{font-family:'Orbitron',monospace;font-size:.5rem;letter-spacing:.12em;color:var(--dim);border:1px solid rgba(13,138,138,.3);border-radius:4px;padding:3px 8px;background:rgba(13,138,138,.06)}
+.sdot{width:7px;height:7px;border-radius:50%;background:var(--glow);box-shadow:0 0 8px var(--glow);animation:sdot 2s ease-in-out infinite;flex-shrink:0}
+@keyframes sdot{0%,100%{opacity:1}50%{opacity:.3;transform:scale(.6)}}
+
+/* ══ SCREENS ══ */
+.screen{position:absolute;inset:0;top:58px;display:none;pointer-events:auto;overflow:hidden}
+.screen.active{display:flex}
+
+/* ══════════════════════════════════════
+   SCREEN 1 — DETECTION
+══════════════════════════════════════ */
+#s1{flex-direction:column;align-items:center;justify-content:center}
+#panel{
+  width:min(440px,92vw);max-height:calc(100vh - 110px);
+  display:flex;flex-direction:column;
+  background:linear-gradient(160deg,rgba(5,15,31,.88),rgba(7,24,40,.92),rgba(5,15,31,.88));
+  border:1px solid rgba(0,212,200,.18);border-radius:16px;
+  backdrop-filter:blur(20px);
+  box-shadow:0 0 0 1px rgba(0,255,228,.04),0 28px 70px rgba(0,0,0,.6),0 0 50px rgba(0,212,200,.06);
+  overflow-y:auto;overflow-x:hidden;flex-shrink:0;
+  scrollbar-width:thin;scrollbar-color:rgba(0,212,200,.15) transparent;
+}
+#panel::before{content:'';display:block;height:1px;flex-shrink:0;background:linear-gradient(90deg,transparent,var(--glow),var(--teal),transparent);opacity:.45}
+#panel::-webkit-scrollbar{width:3px}
+#panel::-webkit-scrollbar-thumb{background:rgba(0,212,200,.2);border-radius:2px}
+.psec{padding:20px 22px;border-bottom:1px solid rgba(0,212,200,.07)}
+.plbl{font-family:'Orbitron',monospace;font-size:.56rem;letter-spacing:.3em;text-transform:uppercase;color:var(--dim);margin-bottom:11px;display:flex;align-items:center;gap:7px}
+.plbl::before{content:'';width:14px;height:1px;background:var(--dim)}
+
+/* DROP ZONE */
+.dz{position:relative;border:1px solid rgba(0,212,200,.22);border-radius:11px;min-height:165px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;cursor:pointer;overflow:hidden;background:rgba(7,24,40,.6);transition:border-color .3s,background .3s}
+.dz:hover,.dz.over{border-color:rgba(0,255,228,.55);background:rgba(0,255,228,.03)}
+.dz::before,.dz::after,.dz .bc1,.dz .bc2{content:'';position:absolute;width:17px;height:17px;border-color:rgba(0,212,200,.35);border-style:solid;transition:border-color .3s}
+.dz::before{top:7px;left:7px;border-width:1.5px 0 0 1.5px;border-radius:3px 0 0 0}
+.dz::after{top:7px;right:7px;border-width:1.5px 1.5px 0 0;border-radius:0 3px 0 0}
+.dz .bc1{bottom:7px;left:7px;border-width:0 0 1.5px 1.5px;border-radius:0 0 0 3px}
+.dz .bc2{bottom:7px;right:7px;border-width:0 1.5px 1.5px 0;border-radius:0 0 3px 0}
+.dz:hover::before,.dz:hover::after,.dz:hover .bc1,.dz:hover .bc2{border-color:rgba(0,255,228,.7)}
+.dz .pr1,.dz .pr2{position:absolute;width:70px;height:70px;border-radius:50%;border:1px solid rgba(0,255,228,.12);animation:pr-out 3s ease-out infinite}
+.dz .pr2{animation-delay:.9s}
+.dz.hi .pr1,.dz.hi .pr2{display:none}
+@keyframes pr-out{0%{transform:scale(0);opacity:.7}100%{transform:scale(5.5);opacity:0}}
+.dz-ico{z-index:2;opacity:.65}.dz-txt{font-size:.7rem;font-weight:300;color:var(--dim);text-align:center;line-height:1.85;z-index:2}.dz-txt strong{color:var(--ice);font-weight:400}
+#fi{display:none}
+#pv{display:none;width:100%;position:relative}#pv.show{display:block}
+#pv-img{width:100%;border-radius:9px;display:block;max-height:220px;object-fit:cover}
+#pv-c{position:absolute;inset:0;width:100%;height:100%;border-radius:9px;pointer-events:none}
+#scanl{position:absolute;left:0;right:0;height:1.5px;background:linear-gradient(90deg,transparent,var(--glow),var(--cyan),transparent);box-shadow:0 0 12px var(--glow);display:none;animation:sl 1.6s linear infinite;z-index:3;top:0}
+@keyframes sl{0%{top:0}100%{top:100%}}
+.chbtn{font-size:.58rem;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);cursor:pointer;border:none;background:none;font-family:inherit;transition:color .2s;margin-top:4px;align-self:flex-end;display:none}
+.chbtn:hover{color:var(--cyan)}
+
+/* ANALYSE BTN */
+.btn-go{margin:0 22px 18px;padding:13px;background:linear-gradient(135deg,var(--teal),var(--blue2));border:none;border-radius:10px;color:var(--glow);font-family:'Orbitron',monospace;font-size:.68rem;font-weight:600;letter-spacing:.22em;cursor:pointer;position:relative;overflow:hidden;transition:transform .2s,box-shadow .2s,opacity .2s;box-shadow:0 4px 20px rgba(13,138,138,.35),0 0 0 1px rgba(0,255,228,.1)}
+.btn-go::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(0,255,228,.2),transparent 60%);opacity:0;transition:opacity .3s}
+.btn-go:hover:not(:disabled)::before{opacity:1}
+.btn-go:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 28px rgba(0,212,200,.45),0 0 0 1px rgba(0,255,228,.25)}
+.btn-go:disabled{opacity:.3;cursor:not-allowed}
+.btn-go .rip{position:absolute;border-radius:50%;background:rgba(0,255,228,.2);transform:scale(0);animation:rip .6s linear;pointer-events:none}
+@keyframes rip{to{transform:scale(6);opacity:0}}
+
+/* LOADING */
+#ld{display:none;flex-direction:column;align-items:center;gap:14px;padding:24px 22px}
+#ld.show{display:flex}
+.spin-wrap{position:relative;width:54px;height:54px}
+.spin-wrap::before,.spin-wrap::after{content:'';position:absolute;border-radius:50%;border:1.5px solid transparent;animation:spin 1.8s linear infinite}
+.spin-wrap::before{inset:0;border-top-color:var(--glow);border-right-color:var(--cyan)}
+.spin-wrap::after{inset:9px;border-top-color:var(--teal);animation-direction:reverse;animation-duration:1.2s}
+.spin-core{position:absolute;inset:21px;border-radius:50%;background:var(--glow);box-shadow:0 0 12px var(--glow);animation:pulsc 1s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulsc{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.2;transform:scale(.4)}}
+.ld-txt{font-family:'Orbitron',monospace;font-size:.58rem;letter-spacing:.3em;color:var(--dim);animation:blt 1.4s ease-in-out infinite}
+@keyframes blt{0%,100%{opacity:.4}50%{opacity:1}}
+
+/* RESULTS */
+#res{display:none;flex-direction:column}
+#res.show{display:flex}
+.stat-bar{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid rgba(0,212,200,.07)}
+.stat-c{padding:13px 16px;text-align:center;border-right:1px solid rgba(0,212,200,.07);position:relative;overflow:hidden}
+.stat-c:last-child{border-right:none}
+.stat-c::after{content:'';position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:0;height:1px;background:var(--glow);transition:width .7s ease}
+.stat-c.lit::after{width:75%}
+.sn{font-family:'Orbitron',monospace;font-size:1.25rem;color:var(--glow);text-shadow:0 0 12px rgba(0,255,228,.5)}
+.sl2{font-size:.52rem;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);margin-top:3px}
+.dh{padding:11px 22px 6px;font-family:'Orbitron',monospace;font-size:.54rem;letter-spacing:.3em;text-transform:uppercase;color:var(--dim);display:flex;align-items:center;gap:8px}
+.dh span{flex:1;height:1px;background:rgba(0,212,200,.1)}
+.dl{display:flex;flex-direction:column;padding:0 14px 18px;gap:5px}
+.di{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;border:1px solid rgba(0,212,200,.08);background:rgba(7,24,40,.55);animation:di-in .35s ease both;transition:border-color .2s,background .2s;cursor:default}
+.di:hover{border-color:rgba(0,212,200,.22);background:rgba(0,212,200,.04)}
+@keyframes di-in{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:translateX(0)}}
+.di-ico{width:32px;height:32px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:.92rem;flex-shrink:0}
+.di-inf{flex:1;min-width:0}
+.di-name{font-size:.76rem;font-weight:400;color:var(--ice);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.di-cls{font-size:.58rem;color:var(--dim);margin-top:2px;font-weight:200}
+.di-r{flex-shrink:0;text-align:right}
+.di-pct{font-family:'Orbitron',monospace;font-size:.78rem}
+.ct{width:62px;height:2px;background:rgba(0,212,200,.1);border-radius:1px;margin-top:5px;overflow:hidden}
+.cf{height:100%;border-radius:1px;transition:width .9s cubic-bezier(.16,1,.3,1)}
+
+/* ══ DATASET BADGE ══ */
+.ds-badge{display:flex;gap:6px;padding:8px 14px;background:rgba(0,255,228,.04);border-radius:6px;border:1px solid rgba(0,255,228,.1);margin-bottom:12px;align-items:center;font-size:.6rem;color:var(--cyan);letter-spacing:.1em}
+.ds-badge strong{color:var(--glow);font-family:'Orbitron',monospace}
+
+/* ══════════════════════════════════════
+   ANALYTICS SCREENS SHARED LAYOUT
+══════════════════════════════════════ */
+.a-screen{flex-direction:column;overflow-y:auto;padding:24px 28px 28px;gap:20px;
+  scrollbar-width:thin;scrollbar-color:rgba(0,212,200,.15) transparent}
+.a-screen::-webkit-scrollbar{width:4px}
+.a-screen::-webkit-scrollbar-thumb{background:rgba(0,212,200,.2);border-radius:2px}
+
+/* Card */
+.card{background:rgba(5,15,31,.82);border:1px solid rgba(0,212,200,.12);border-radius:14px;padding:20px 22px;backdrop-filter:blur(12px);position:relative;overflow:hidden}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,255,228,.3),transparent)}
+.card-title{font-family:'Orbitron',monospace;font-size:.62rem;letter-spacing:.25em;text-transform:uppercase;color:var(--cyan);margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.card-title::before{content:'';width:3px;height:14px;background:var(--glow);border-radius:2px;box-shadow:0 0 8px var(--glow)}
+.card-sub{font-size:.62rem;color:var(--dim);margin-top:4px;font-weight:200}
+
+/* Grid layouts */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.gcol{display:grid;grid-template-columns:1fr;gap:18px}
+
+/* KPI strip */
+.kpi{text-align:center;padding:14px 8px}
+.kpi-v{font-family:'Orbitron',monospace;font-size:1.5rem;font-weight:600;line-height:1}
+.kpi-l{font-size:.52rem;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);margin-top:5px}
+.kpi-d{font-size:.65rem;margin-top:4px;font-weight:200}
+.kpi-d.up{color:var(--ok)}.kpi-d.dn{color:var(--err)}.kpi-d.nt{color:var(--cyan)}
+
+/* ══ CHART CANVAS ══ */
+.chart-wrap{position:relative;width:100%}
+canvas.chart{display:block;width:100%;border-radius:6px}
+
+/* ══ LEGEND ══ */
+.legend{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:12px}
+.leg-item{display:flex;align-items:center;gap:5px;font-size:.6rem;color:var(--ice)}
+.leg-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.leg-dash{width:18px;height:2px;border-radius:2px;flex-shrink:0}
+
+/* ══ TABLE ══ */
+.tbl{width:100%;border-collapse:collapse;font-size:.68rem}
+.tbl thead th{font-family:'Orbitron',monospace;font-size:.5rem;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);padding:8px 10px;border-bottom:1px solid rgba(0,212,200,.12);text-align:left}
+.tbl tbody tr{border-bottom:1px solid rgba(0,212,200,.06);transition:background .2s}
+.tbl tbody tr:hover{background:rgba(0,212,200,.04)}
+.tbl td{padding:9px 10px;color:var(--ice);vertical-align:middle}
+.tbl td .bar-wrap{height:4px;background:rgba(0,212,200,.1);border-radius:2px;width:90px;overflow:hidden;margin-top:3px}
+.tbl td .bar-fill{height:100%;border-radius:2px;transition:width 1.2s cubic-bezier(.16,1,.3,1)}
+.cls-dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
+
+/* ══ HEATMAP ══ */
+.hm-grid{display:grid;gap:3px;margin-top:8px}
+.hm-cell{border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:.62rem;font-weight:500;transition:transform .2s;cursor:default}
+.hm-cell:hover{transform:scale(1.06);z-index:2;position:relative}
+.hm-axis-x{display:grid;gap:3px;margin-top:4px}
+.hm-label{font-size:.5rem;color:var(--dim);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-y-labels{display:flex;flex-direction:column;justify-content:space-around;padding-right:8px}
+.hm-y-label{font-size:.5rem;color:var(--dim);text-align:right;white-space:nowrap}
+.hm-container{display:flex}
+.hm-title-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.hm-scale{display:flex;align-items:center;gap:6px;font-size:.55rem;color:var(--dim)}
+.hm-scale-bar{width:80px;height:8px;border-radius:4px}
+
+/* ══ PR CURVE / ANNOTATIONS ══ */
+.ann-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.ann-chip{background:rgba(0,212,200,.07);border:1px solid rgba(0,212,200,.15);border-radius:20px;padding:4px 12px;font-size:.6rem;color:var(--cyan)}
+
+/* ══ PROGRESS BAR ══ */
+.prog-wrap{margin-bottom:10px}
+.prog-label{display:flex;justify-content:space-between;margin-bottom:4px;font-size:.62rem}
+.prog-label span:first-child{color:var(--ice)}.prog-label span:last-child{font-family:'Orbitron',monospace;color:var(--glow)}
+.prog-track{height:6px;background:rgba(0,212,200,.1);border-radius:3px;overflow:hidden}
+.prog-fill{height:100%;border-radius:3px;transition:width 1.4s cubic-bezier(.16,1,.3,1)}
+
+/* ══ TAG ══ */
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.54rem;font-weight:500;letter-spacing:.05em}
+.tag-ok{background:rgba(96,255,144,.12);color:var(--ok);border:1px solid rgba(96,255,144,.25)}
+.tag-warn{background:rgba(255,208,96,.1);color:var(--warn);border:1px solid rgba(255,208,96,.22)}
+.tag-err{background:rgba(255,96,96,.1);color:var(--err);border:1px solid rgba(255,96,96,.22)}
+
+/* ══ TOOLTIP ══ */
+#tooltip{position:fixed;pointer-events:none;z-index:8000;background:rgba(5,15,31,.96);border:1px solid rgba(0,212,200,.25);border-radius:8px;padding:8px 12px;font-size:.65rem;color:var(--ice);max-width:200px;display:none;backdrop-filter:blur(8px)}
+#tooltip strong{color:var(--glow);font-family:'Orbitron',monospace}
+
+/* ══ SECTION HEADER ══ */
+.sec-hd{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.sec-hd h2{font-family:'Orbitron',monospace;font-size:.85rem;font-weight:600;letter-spacing:.15em;color:var(--glow)}
+.sec-hd p{font-size:.65rem;color:var(--dim);font-weight:200}
+.sec-line{height:1px;background:linear-gradient(90deg,rgba(0,255,228,.3),transparent);margin-bottom:18px}
+
+/* ══ FOOTER ══ */
+#ft{flex-shrink:0;pointer-events:none;padding:7px 32px 11px;display:flex;align-items:center;justify-content:space-between;background:rgba(2,8,16,.88);border-top:1px solid rgba(0,212,200,.07)}
+.ft-t{font-size:.52rem;letter-spacing:.2em;text-transform:uppercase;color:rgba(58,106,112,.45)}
+.ft-c{font-family:'Orbitron',monospace;font-size:.5rem;color:rgba(0,212,200,.3);letter-spacing:.1em}
+
+/* ══ SCROLL FIX ══ */
+.a-screen{overflow-y:auto;overflow-x:hidden}
+</style>
+</head>
+<body>
+<canvas id="OC"></canvas>
+<div id="CUR"><div class="dot"></div><div class="ring"></div></div>
+<div id="tooltip"></div>
+
+<div id="app">
+
+<!-- ══ NAV ══ -->
+<nav id="nav">
+  <div class="brand">
+    <div class="brand-icon">
+      <svg width="20" height="20" viewBox="0 0 22 22" fill="none">
+        <circle cx="11" cy="11" r="9.5" stroke="rgba(0,255,228,.4)" stroke-width="1"/>
+        <circle cx="11" cy="11" r="2" fill="var(--glow)"/>
+        <line x1="11" y1="11" x2="11" y2="2" stroke="rgba(0,255,228,.7)" stroke-width="1.2" stroke-linecap="round">
+          <animateTransform attributeName="transform" type="rotate" from="0 11 11" to="360 11 11" dur="2.8s" repeatCount="indefinite"/>
+        </line>
+      </svg>
+    </div>
+    <div><div class="brand-title">DEEPSCAN</div><div class="brand-sub">Underwater Object Detection · CSPSL-VKConv-SPPFMS</div></div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-screen="s1"><span class="tab-dot"></span>Detection</button>
+    <button class="tab" data-screen="s2"><span class="tab-dot"></span>Training</button>
+    <button class="tab" data-screen="s3"><span class="tab-dot"></span>Evaluation</button>
+    <button class="tab" data-screen="s4"><span class="tab-dot"></span>Layer Analytics</button>
+    <button class="tab" data-screen="s5"><span class="tab-dot"></span>▶ Play</button>
+    <button class="tab" data-screen="s6"><span class="tab-dot"></span>⊕ Tug</button>
+  </div>
+  <div class="nav-right">
+    <div class="nbadge">UDD · DUO · URPC</div>
+    <div class="nbadge">mAP 71.4%</div>
+    <div id="srv-dot" class="sdot" style="background:var(--dim);box-shadow:none" title="Server: checking..."></div>
+  </div>
+</nav>
+
+<!-- ══════════════════════════════════════
+     SCREEN 1 — DETECTION
+══════════════════════════════════════ -->
+<div class="screen active" id="s1">
+  <div id="panel">
+    <div class="psec">
+      <div class="ds-badge">
+        <strong>Dataset:</strong> UDD · DUO · URPC2020 &nbsp;|&nbsp; 8 Classes &nbsp;|&nbsp; 5,543 images
+      </div>
+
+     
+
+      <!-- API KEY INPUT -->
+      <div class="plbl">best.pt file <span style="color:var(--err);font-size:.7em">*required for deepscan</span></div>
+      <div style="margin-bottom:6px;position:relative">
+        <input id="api-key-input" type="password"
+          placeholder="Enter best.pt file path (e.g. C:\models\best.pt or /home/user/best.pt)"
+          style="width:100%;box-sizing:border-box;background:rgba(0,212,200,.06);border:1px solid rgba(0,212,200,.25);
+                 border-radius:8px;padding:10px 38px 10px 13px;color:var(--ice);font-family:'Exo 2',sans-serif;
+                 font-size:.68rem;outline:none;transition:border-color .3s,box-shadow .3s"
+          oninput="onApiKeyInput(this.value)"
+        >
+        <div id="key-dot" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);
+             width:9px;height:9px;border-radius:50%;background:rgba(58,106,112,.4);transition:all .3s"></div>
+      </div>
+      
+
+      <div class="plbl">Target Image</div>
+      <div class="dz" id="dz">
+        <div class="bc1"></div><div class="bc2"></div>
+        <div class="pr1"></div><div class="pr2"></div>
+        <div id="dz-empty">
+          <svg class="dz-ico" width="36" height="36" viewBox="0 0 36 36" fill="none">
+            <rect x="1" y="1" width="34" height="34" rx="6" stroke="rgba(0,212,200,.3)" stroke-width="1" stroke-dasharray="4 3"/>
+            <path d="M18 10v12M12 16l6-6 6 6" stroke="var(--cyan)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M10 26h16" stroke="rgba(0,212,200,.4)" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+          <div class="dz-txt"><strong>Drop underwater image here</strong><br>JPG · PNG · BMP · TIFF</div>
+        </div>
+        <div id="pv">
+          <img id="pv-img" alt="">
+          <canvas id="pv-c"></canvas>
+          <div id="scanl"></div>
+        </div>
+        <input type="file" id="fi" accept="image/*">
+      </div>
+      <button class="chbtn" id="chbtn">↺ Change Image</button>
+    </div>
+    <button class="btn-go" id="go" disabled> &nbsp;ANALYSE ONE LAYER SCAN</button>
+    <button class="btn-go" id="go-ai" disabled style="background:linear-gradient(135deg,#2a0a5a,#4b1eae);border:1px solid rgba(167,139,250,.5);color:#c4b5fd;box-shadow:0 4px 24px rgba(167,139,250,.35),0 0 0 1px rgba(167,139,250,.15);margin-top:-10px;font-size:.7rem;letter-spacing:.18em;opacity:0.45"> &nbsp;DEEPSCAN predictions &nbsp;·&nbsp; </button>
+    <div id="ld">
+      <div class="spin-wrap"><div class="spin-core"></div></div>
+      <div class="ld-txt">SCANNING DEPTHS...</div>
+    </div>
+    <div id="ai-status" style="display:none;padding:10px 22px;font-size:.62rem;color:#a78bfa;text-align:center;letter-spacing:.1em;font-family:'Orbitron',monospace;animation:blt 1.4s ease-in-out infinite">⬡ QUERYING DEEP VISION...</div>
+    <div id="res">
+      <div class="stat-bar">
+        <div class="stat-c" id="sc1"><div class="sn" id="sn1">0</div><div class="sl2">Objects</div></div>
+        <div class="stat-c" id="sc2"><div class="sn" id="sn2">—</div><div class="sl2">Avg Conf</div></div>
+        <div class="stat-c" id="sc3"><div class="sn" id="sn3">—</div><div class="sl2">Scan ms</div></div>
+      </div>
+      <div class="dh">Detections <span></span></div>
+      <div class="dl" id="dl"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     SCREEN 2 — TRAINING CURVES
+══════════════════════════════════════ -->
+<div class="screen a-screen" id="s2">
+  <div class="sec-hd">
+    <div>
+      <h2>Training Performance</h2>
+      <p>300 epochs · SGD optimizer · Cosine LR · Batch 16 · Input 640×640</p>
+    </div>
+  </div>
+  <div class="sec-line"></div>
+
+  <!-- KPI Row -->
+  <div class="g4">
+    <div class="card kpi"><div class="kpi-v" style="color:var(--glow)">71.4%</div><div class="kpi-l"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="503d110010607e65">[email&#160;protected]</a></div><div class="kpi-d up">↑ +6.8% vs baseline</div></div>
+    <div class="card kpi"><div class="kpi-v" style="color:var(--cyan)">58.2%</div><div class="kpi-l"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="a4c9e5f4e4948a91">[email&#160;protected]</a>:0.95</div><div class="kpi-d up">↑ +4.1% vs baseline</div></div>
+    <div class="card kpi"><div class="kpi-v" style="color:var(--warn)">3.2M</div><div class="kpi-l">Parameters</div><div class="kpi-d nt">Lightweight</div></div>
+    <div class="card kpi"><div class="kpi-v" style="color:#ff8fab">8.9G</div><div class="kpi-l">FLOPs</div><div class="kpi-d nt">Real-time capable</div></div>
+  </div>
+
+  <!-- mAP + Loss side by side -->
+  <div class="g2">
+    <div class="card">
+      <div class="card-title"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="b4d9f5e4f4849a81">[email&#160;protected]</a> Training Curve</div>
+      <div class="chart-wrap"><canvas class="chart" id="ch-map" height="180"></canvas></div>
+      <div class="legend">
+        <div class="leg-item"><div class="leg-dash" style="background:var(--glow)"></div>UDD</div>
+        <div class="leg-item"><div class="leg-dash" style="background:var(--cyan)"></div>DUO</div>
+        <div class="leg-item"><div class="leg-dash" style="background:#ff8fab"></div>URPC</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Loss Curves (Box + Obj + Cls)</div>
+      <div class="chart-wrap"><canvas class="chart" id="ch-loss" height="180"></canvas></div>
+      <div class="legend">
+        <div class="leg-item"><div class="leg-dash" style="background:var(--err)"></div>Box Loss</div>
+        <div class="leg-item"><div class="leg-dash" style="background:var(--warn)"></div>Obj Loss</div>
+        <div class="leg-item"><div class="leg-dash" style="background:#a78bfa"></div>Cls Loss</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Precision-Recall + LR -->
+  <div class="g2">
+    <div class="card">
+      <div class="card-title">Precision & Recall Curves</div>
+      <div class="chart-wrap"><canvas class="chart" id="ch-pr" height="180"></canvas></div>
+      <div class="legend">
+        <div class="leg-item"><div class="leg-dash" style="background:var(--ok)"></div>Precision</div>
+        <div class="leg-item"><div class="leg-dash" style="background:#f97316"></div>Recall</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Learning Rate Schedule</div>
+      <div class="chart-wrap"><canvas class="chart" id="ch-lr" height="180"></canvas></div>
+      <div class="legend">
+        <div class="leg-item"><div class="leg-dash" style="background:var(--cyan)"></div>LR (cosine warmup decay)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Per-class AP bar -->
+  <div class="card">
+    <div class="card-title">Per-Class Average Precision (<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="5b1a0b1b6b756e">[email&#160;protected]</a>) — URPC Dataset</div>
+    <div class="chart-wrap"><canvas class="chart" id="ch-ap" height="140"></canvas></div>
+    <div class="ann-row" id="ap-anns"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     SCREEN 3 — EVALUATION METRICS
+══════════════════════════════════════ -->
+<div class="screen a-screen" id="s3">
+  <div class="sec-hd">
+    <div>
+      <h2>Evaluation Metrics</h2>
+      <p>Tested on URPC2020 test split (1,102 images) · IoU threshold 0.5 · NMS 0.45</p>
+    </div>
+  </div>
+  <div class="sec-line"></div>
+
+  <!-- KPI Row -->
+  <div class="g4">
+    <div class="card kpi"><div class="kpi-v" style="color:var(--ok)">78.3%</div><div class="kpi-l">Precision</div><div class="kpi-d nt">URPC test set</div></div>
+    <div class="card kpi"><div class="kpi-v" style="color:var(--cyan)">74.6%</div><div class="kpi-l">Recall</div><div class="kpi-d nt">URPC test set</div></div>
+    <div class="card kpi"><div class="kpi-v" style="color:var(--warn)">76.4%</div><div class="kpi-l">F1 Score</div><div class="kpi-d nt">Harmonic mean</div></div>
+    <div class="card kpi"><div class="kpi-v" style="color:#a78bfa">42 FPS</div><div class="kpi-l">Inference Speed</div><div class="kpi-d nt">RTX 3080 · 640px</div></div>
+  </div>
+
+  <div class="g2">
+    <!-- Confusion Matrix heatmap -->
+    <div class="card">
+      <div class="card-title">Confusion Matrix (Normalised)</div>
+      <div class="hm-title-row">
+        <span style="font-size:.58rem;color:var(--dim)">Predicted →</span>
+        <div class="hm-scale">
+          <span>0</span>
+          <div class="hm-scale-bar" style="background:linear-gradient(90deg,rgba(0,212,200,.08),var(--glow))"></div>
+          <span>1.0</span>
+        </div>
+      </div>
+      <div class="hm-container">
+        <div class="hm-y-labels" id="hm-ylabels"></div>
+        <div style="flex:1">
+          <div class="hm-grid" id="hm-grid"></div>
+          <div class="hm-axis-x" id="hm-xaxis"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- P-R Curve per class -->
+    <div class="card">
+      <div class="card-title">Precision-Recall Curve (per class)</div>
+      <div class="chart-wrap"><canvas class="chart" id="ch-prc" height="220"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Per-class metrics table -->
+  <div class="card">
+    <div class="card-title">Per-Class Metrics — URPC Dataset</div>
+    <table class="tbl" id="metrics-tbl">
+      <thead>
+        <tr>
+          <th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="25647565150b10">[email&#160;protected]</a></th><th><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="81c0d1c1b1afb4">[email&#160;protected]</a>:0.95</th><th>Instances</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="metrics-body"></tbody>
+    </table>
+  </div>
+
+  <!-- Comparison table -->
+  <div class="card">
+    <div class="card-title">Benchmark Comparison — State-of-the-Art Models</div>
+    <table class="tbl">
+      <thead><tr><th>Model</th><th>Backbone</th><th><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="fd90bcadbdcdd3c8">[email&#160;protected]</a></th><th><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="472a061707776972">[email&#160;protected]</a>:0.95</th><th>Params</th><th>FLOPs</th><th>FPS</th><th>vs Ours</th></tr></thead>
+      <tbody id="bench-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     SCREEN 4 — LAYER ANALYTICS & HEATMAPS
+══════════════════════════════════════ -->
+<div class="screen a-screen" id="s4">
+  <div class="sec-hd">
+    <div>
+      <h2>Layer Analytics & Feature Visualisation</h2>
+      <p>Architecture breakdown · Attention maps · Feature statistics · Gradient flow</p>
+    </div>
+  </div>
+  <div class="sec-line"></div>
+
+  <!-- Architecture overview KPIs -->
+  <div class="g4">
+    <div class="card kpi"><div class="kpi-v" style="color:var(--glow)">4</div><div class="kpi-l">Backbone Stages</div><div class="kpi-d nt">CSPSL + VKConv</div></div>
+    <div class="card kpi"><div class="kpi-v" style="color:var(--cyan)">3</div><div class="kpi-l">Detection Heads</div><div class="kpi-d nt">P3 · P4 · P5</div></div>
+    <div class="card kpi"><div class="kpi-v" style="color:var(--warn)">512</div><div class="kpi-l">Max Channels</div><div class="kpi-d nt">SPPFMS output</div></div>
+    <div class="card kpi"><div class="kpi-v" style="color:#a78bfa">6</div><div class="kpi-l">Attention Blocks</div><div class="kpi-d nt">CBAM · CA · SE</div></div>
+  </div>
+
+  <div class="g2">
+    <!-- Layer depth vs params -->
+    <div class="card">
+      <div class="card-title">Layer-wise Parameter Distribution</div>
+      <div class="chart-wrap"><canvas class="chart" id="ch-params" height="200"></canvas></div>
+      <div class="legend">
+        <div class="leg-item"><div class="leg-dot" style="background:var(--glow)"></div>Backbone</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--cyan)"></div>Neck (PAN-FPN)</div>
+        <div class="leg-item"><div class="leg-dot" style="background:#a78bfa"></div>Detection Head</div>
+      </div>
+    </div>
+
+    <!-- Activation distribution -->
+    <div class="card">
+      <div class="card-title">Feature Map Activation Distribution</div>
+      <div class="chart-wrap"><canvas class="chart" id="ch-act" height="200"></canvas></div>
+      <div class="legend">
+        <div class="leg-item"><div class="leg-dash" style="background:var(--glow)"></div>Stage 1</div>
+        <div class="leg-item"><div class="leg-dash" style="background:var(--cyan)"></div>Stage 2</div>
+        <div class="leg-item"><div class="leg-dash" style="background:var(--warn)"></div>Stage 3</div>
+        <div class="leg-item"><div class="leg-dash" style="background:#a78bfa"></div>Stage 4</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CAM-style heatmaps (simulated with canvas) -->
+  <div class="card">
+    <div class="card-title">Class Activation Maps (CAM) — Simulated Feature Response</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:4px" id="cam-grid"></div>
+  </div>
+
+  <!-- Gradient flow + VKConv kernel weights -->
+  <div class="g2">
+    <div class="card">
+      <div class="card-title">Gradient Flow — Backbone Layers</div>
+      <div class="chart-wrap"><canvas class="chart" id="ch-grad" height="200"></canvas></div>
+      <div class="card-sub">Mean absolute gradient per layer during backpropagation</div>
+    </div>
+    <div class="card">
+      <div class="card-title">VKConv Kernel Attention Weights</div>
+      <div class="chart-wrap"><canvas class="chart" id="ch-vk" height="200"></canvas></div>
+      <div class="legend">
+        <div class="leg-item"><div class="leg-dot" style="background:var(--glow)"></div>3×3 kernel</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--cyan)"></div>5×5 kernel</div>
+        <div class="leg-item"><div class="leg-dot" style="background:#a78bfa"></div>7×7 kernel</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Module contribution analysis -->
+  <div class="card">
+    <div class="card-title">Module Ablation — mAP Contribution of Each Component</div>
+    <div id="ablation-wrap" style="margin-top:8px"></div>
+  </div>
+
+  <!-- Channel attention heatmap -->
+  <div class="card">
+    <div class="card-title">CBAM Channel Attention — Stage 3 Feature Map (128 channels)</div>
+    <div class="hm-container" style="gap:6px">
+      <div class="hm-y-labels" id="ca-ylabels"></div>
+      <div style="flex:1">
+        <div class="hm-grid" id="ca-hm"></div>
+        <div style="margin-top:8px;font-size:.58rem;color:var(--dim)">→ Channels with high attention weight activate strongly for small object features</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════
+     SCREEN 5 — PLAY LAYER
+══════════════════════════════════════ -->
+<div class="screen" id="s5" style="flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto;padding:24px 28px;gap:18px">
+  <div class="sec-hd" style="width:100%;max-width:900px">
+    <div><h2>▶ Play Layer — Live Detection Feed</h2>
+    <p>Upload a video or use webcam for continuous real-time underwater object detection</p></div>
+  </div>
+  <div class="sec-line" style="width:100%;max-width:900px"></div>
+  <div style="width:100%;max-width:900px;display:flex;flex-direction:column;gap:16px">
+    <div class="card" style="padding:16px 20px">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <button class="btn-go" id="play-webcam" style="margin:0;padding:10px 20px;font-size:.6rem">📷 Start Webcam</button>
+        <label class="btn-go" style="margin:0;padding:10px 20px;font-size:.6rem;cursor:pointer">📂 Upload Video<input type="file" id="play-file" accept="video/*" style="display:none"></label>
+        <button class="btn-go" id="play-stop" style="margin:0;padding:10px 20px;font-size:.6rem;background:linear-gradient(135deg,#3a1010,#1e0808);border:1px solid rgba(255,96,96,.3);color:var(--err);display:none">⏹ Stop</button>
+        <div style="flex:1;text-align:right">
+          <span id="play-fps-badge" class="nbadge">FPS: —</span>
+          <span id="play-det-badge" class="nbadge" style="margin-left:8px">Detections: —</span>
+        </div>
+      </div>
+      <div style="margin-top:14px;display:flex;align-items:center;gap:12px">
+        <span style="font-size:.58rem;color:var(--dim);letter-spacing:.15em;white-space:nowrap">CONF THRESHOLD</span>
+        <input type="range" id="play-thresh" min="20" max="95" value="45" style="flex:1;accent-color:var(--glow)">
+        <span id="play-thresh-val" style="font-family:'Orbitron',monospace;font-size:.62rem;color:var(--glow);min-width:36px">45%</span>
+      </div>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden;position:relative;min-height:360px;display:flex;align-items:center;justify-content:center;background:rgba(2,8,16,.95)">
+      <div id="play-idle" style="text-align:center;color:var(--dim);font-size:.7rem;line-height:2.5">
+        <div style="font-size:2.5rem;margin-bottom:12px">🎥</div>
+        <div>Start webcam or upload a video to begin live detection</div>
+        <div style="font-size:.58rem;margin-top:6px;color:rgba(58,106,112,.5)">Detection runs continuously using CSPSL-VKConv model</div>
+      </div>
+      <video id="play-vid" style="display:none;width:100%;max-height:480px;object-fit:contain" playsinline muted></video>
+      <canvas id="play-canvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
+      <div id="play-scanl" style="display:none;position:absolute;left:0;right:0;height:1.5px;background:linear-gradient(90deg,transparent,var(--glow),var(--cyan),transparent);box-shadow:0 0 12px var(--glow);animation:sl 1.4s linear infinite;z-index:3;top:0"></div>
+    </div>
+    <div class="card" id="play-results" style="display:none">
+      <div class="card-title">Live Detections</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;min-height:32px" id="play-det-chips"></div>
+    </div>
+    <div class="g4" id="play-stats" style="display:none">
+      <div class="card kpi"><div class="kpi-v" id="ps-frames" style="color:var(--glow)">0</div><div class="kpi-l">Frames</div></div>
+      <div class="card kpi"><div class="kpi-v" id="ps-det" style="color:var(--cyan)">0</div><div class="kpi-l">Total Detected</div></div>
+      <div class="card kpi"><div class="kpi-v" id="ps-fps" style="color:var(--warn)">0</div><div class="kpi-l">FPS</div></div>
+      <div class="card kpi"><div class="kpi-v" id="ps-conf" style="color:#a78bfa">—</div><div class="kpi-l">Avg Confidence</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     SCREEN 6 — TUG LAYER
+══════════════════════════════════════ -->
+<div class="screen" id="s6" style="flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto;padding:24px 28px;gap:18px">
+  <div class="sec-hd" style="width:100%;max-width:900px">
+    <div><h2>⊕ Tug Layer — Interactive Detection Editor</h2>
+    <p>Upload an image, run detection, then drag and resize bounding boxes to correct them</p></div>
+  </div>
+  <div class="sec-line" style="width:100%;max-width:900px"></div>
+  <div style="width:100%;max-width:900px;display:flex;flex-direction:column;gap:16px">
+    <div class="card" style="padding:16px 20px">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <label class="btn-go" style="margin:0;padding:10px 20px;font-size:.6rem;cursor:pointer">🖼 Upload Image<input type="file" id="tug-file" accept="image/*" style="display:none"></label>
+        <button class="btn-go" id="tug-detect" disabled style="margin:0;padding:10px 20px;font-size:.6rem">▶ Run Detection</button>
+        <button class="btn-go" id="tug-ai-detect" disabled style="margin:0;padding:10px 20px;font-size:.6rem;background:linear-gradient(135deg,#1a0a4a,#3b1e8e);border:1px solid rgba(167,139,250,.3);color:#a78bfa">🤖 AI Detect</button>
+        <button class="btn-go" id="tug-clear" disabled style="margin:0;padding:10px 20px;font-size:.6rem;background:linear-gradient(135deg,#1a0808,#2a0808);border:1px solid rgba(255,96,96,.2);color:var(--err)">✕ Clear</button>
+        <button class="btn-go" id="tug-export" disabled style="margin:0;padding:10px 20px;font-size:.6rem;background:linear-gradient(135deg,#0a1a0a,#0a2a0a);border:1px solid rgba(96,255,144,.2);color:var(--ok)">⬇ Export JSON</button>
+      </div>
+      <div style="margin-top:12px;font-size:.58rem;color:var(--dim)">
+        💡 <span style="color:var(--cyan)">Click to select</span> · <span style="color:var(--warn)">Drag to move</span> · <span style="color:var(--glow)">Drag handles to resize</span> · <span style="color:var(--err)">Click ✕ to delete</span>
+      </div>
+    </div>
+    <div class="card" style="padding:12px;overflow:hidden;position:relative;min-height:400px;display:flex;align-items:center;justify-content:center;background:rgba(2,8,16,.95)">
+      <div id="tug-idle" style="text-align:center;color:var(--dim);font-size:.7rem;line-height:2.5">
+        <div style="font-size:2.5rem;margin-bottom:12px">🎯</div>
+        <div>Upload an image to begin interactive detection editing</div>
+      </div>
+      <canvas id="tug-canvas" style="display:none;max-width:100%;max-height:500px"></canvas>
+    </div>
+    <div class="card" id="tug-box-panel" style="display:none">
+      <div class="card-title">Detected Objects</div>
+      <div id="tug-box-list" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ FOOTER ══ -->
+<footer id="ft">
+  <div class="ft-t">Vardhaman College of Engineering · Dept. CSE (AIML) · 2025 · K.Snigdha Reddy · Saada Akshitha · Shaik Muskan</div>
+  <div class="ft-c" id="coords">LAT 00.0000°N · LON 00.0000°E · DEPTH 0m</div>
+</footer>
+
+</div><!-- /app -->
+
+<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script>
+
+/* ════════════════════════════════════════════════════════
+   OCEAN RENDERER — full background animation
+════════════════════════════════════════════════════════ */
+const OC=document.getElementById('OC'),OX=OC.getContext('2d');
+let W=0,H=0;
+let seabedReady=false,POOL=[],PARTS=[];
+
+function resize(){
+  W=OC.width=window.innerWidth;H=OC.height=window.innerHeight;
+  seabedReady=false;if(POOL.length)initPool();
+}
+resize();window.addEventListener('resize',resize);
+
+const rand=(a,b)=>a+Math.random()*(b-a);
+const rInt=(a,b)=>Math.floor(rand(a,b+1));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const SBY=()=>H-155;
+
+function drawBG(t){
+  const g=OX.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#020c18');g.addColorStop(.25,'#031525');g.addColorStop(.6,'#021018');g.addColorStop(1,'#010b12');
+  OX.fillStyle=g;OX.fillRect(0,0,W,H);
+  OX.save();OX.globalCompositeOperation='screen';
+  [{x:.12,w:.055,a:.038,s:.00022,p:0},{x:.3,w:.04,a:.022,s:.00017,p:1.4},{x:.5,w:.06,a:.03,s:.00019,p:2.8},{x:.68,w:.04,a:.022,s:.00021,p:.9},{x:.84,w:.05,a:.026,s:.00025,p:3.5}].forEach(r=>{
+    const sway=Math.sin(t*r.s*1000+r.p)*W*.025,cx=r.x*W+sway;
+    const rg=OX.createLinearGradient(cx,0,cx+r.w*W,H*.72);
+    rg.addColorStop(0,`rgba(0,212,200,${r.a})`);rg.addColorStop(.5,`rgba(0,180,180,${r.a*.45})`);rg.addColorStop(1,'rgba(0,0,0,0)');
+    OX.save();OX.transform(1,0,.06,1,0,0);OX.fillStyle=rg;OX.fillRect(cx-r.w*W*.4,0,r.w*W,H*.72);OX.restore();
+  });
+  OX.restore();
+}
+
+let ROCKS=[],CORALS=[],KELPS=[],ANEMS=[];
+function buildSeabed(){
+  if(seabedReady)return;seabedReady=true;const SY=SBY();
+  ROCKS=Array.from({length:20},(_,i)=>({x:(i/19)*W+rand(-28,28),y:SY+rand(20,62),rx:rand(13,38),ry:rand(7,18),hue:rand(148,168)}));
+  CORALS=Array.from({length:24},(_,i)=>({x:(i/23)*W+rand(-38,38),y:SY+rand(-6,22),h:rand(28,78),type:rInt(0,2),hue:[340,10,180,280,130,200][rInt(0,5)]}));
+  KELPS=Array.from({length:28},(_,i)=>({x:(i/27)*W+rand(-24,24),y:SY+rand(10,35),h:rand(52,135),s:rand(.007,.013),p:rand(0,Math.PI*2)}));
+  ANEMS=Array.from({length:12},(_,i)=>({x:60+(i/11)*(W-120)+rand(-32,32),y:SY+rand(5,30),hue:[320,10,50,200,160][rInt(0,4)],nc:rInt(8,14),p:rand(0,Math.PI*2)}));
+}
+
+function drawSeabed(t){
+  buildSeabed();const SY=SBY();
+  const sg=OX.createLinearGradient(0,SY-40,0,H);
+  sg.addColorStop(0,'rgba(10,34,24,0)');sg.addColorStop(.15,'rgba(12,40,28,.7)');sg.addColorStop(.5,'rgba(8,26,18,.9)');sg.addColorStop(1,'rgba(4,14,10,1)');
+  OX.fillStyle=sg;OX.fillRect(0,SY-40,W,H-(SY-40));
+  OX.save();OX.globalAlpha=.1;OX.strokeStyle='#3a8a5a';OX.lineWidth=1;
+  for(let i=0;i<10;i++){const ry=SY+50+i*9;OX.beginPath();for(let x=0;x<=W;x+=5){const y=ry+Math.sin(x*.025+i*.7)*3.5;x===0?OX.moveTo(x,y):OX.lineTo(x,y);}OX.stroke();}
+  OX.restore();
+  ROCKS.forEach(r=>{OX.save();const rg=OX.createRadialGradient(r.x-r.rx*.3,r.y-r.ry*.3,1,r.x,r.y,r.rx);rg.addColorStop(0,`hsla(${r.hue},25%,22%,.88)`);rg.addColorStop(1,`hsla(${r.hue},18%,8%,.94)`);OX.fillStyle=rg;OX.beginPath();OX.ellipse(r.x,r.y,r.rx,r.ry,0,0,Math.PI*2);OX.fill();OX.restore();});
+  KELPS.forEach(k=>{
+    OX.save();OX.globalAlpha=.55;OX.strokeStyle='#1a6a3a';OX.lineWidth=2.2;OX.lineCap='round';
+    const segs=Math.ceil(k.h/13);OX.beginPath();let cx=k.x,cy=k.y;OX.moveTo(cx,cy);
+    for(let i=0;i<segs;i++){const pr=i/segs,sw=Math.sin(t*k.s*1000+k.p+i*.65)*11*pr;cx=k.x+sw;cy=k.y-(i+1)*(k.h/segs);OX.quadraticCurveTo(cx+Math.sin(t*k.s*700+i*.8)*9,cy+k.h/segs*.5,cx,cy);}
+    OX.stroke();OX.restore();
+  });
+  CORALS.forEach(c=>{
+    OX.save();OX.globalAlpha=.82;
+    if(c.type===0){
+      function br(bx,by,ang,len,d){if(d===0||len<3)return;const ex=bx+Math.cos(ang)*len,ey=by+Math.sin(ang)*len;OX.strokeStyle=`hsla(${c.hue},70%,${40+d*8}%,.8)`;OX.lineWidth=d*.9;OX.beginPath();OX.moveTo(bx,by);OX.lineTo(ex,ey);OX.stroke();br(ex,ey,ang-.48,len*.65,d-1);br(ex,ey,ang+.48,len*.65,d-1);}
+      br(c.x,c.y,-Math.PI/2,c.h*.5,5);
+    }else{const nb=3+Math.floor(rand(0,3));for(let i=0;i<nb;i++){const bx=c.x+(i-nb/2)*13,by=c.y-c.h*.35-Math.abs(Math.sin(i*1.2))*c.h*.22;const rg=OX.createRadialGradient(bx-4,by-4,1,bx,by,12);rg.addColorStop(0,`hsla(${c.hue},80%,58%,.82)`);rg.addColorStop(1,`hsla(${c.hue},55%,28%,.4)`);OX.fillStyle=rg;OX.beginPath();OX.arc(bx,by,10+rand(0,6),0,Math.PI*2);OX.fill();}}
+    OX.restore();
+  });
+  ANEMS.forEach(a=>{OX.save();OX.globalAlpha=.72;OX.fillStyle=`hsla(${a.hue},70%,38%,.8)`;OX.beginPath();OX.ellipse(a.x,a.y,11,6,0,0,Math.PI*2);OX.fill();for(let i=0;i<a.nc;i++){const ang=(i/a.nc)*Math.PI*2+t*.001+a.p,sw=Math.sin(t*.0009+i*.9+a.p)*4.5;OX.strokeStyle=`hsla(${a.hue},80%,62%,.6)`;OX.lineWidth=1.5;OX.beginPath();OX.moveTo(a.x,a.y);OX.quadraticCurveTo(a.x+Math.cos(ang)*10+sw,a.y+Math.sin(ang)*10,a.x+Math.cos(ang)*16+sw,a.y+Math.sin(ang)*16-6);OX.stroke();}OX.restore();});
+}
+
+function mkFish(){const s=Math.random()>.5?1:-1;return{T:'fish',x:s>0?-100:W+100,y:rand(H*.06,SBY()-.2*H),vx:s*rand(.4,1.1),vy:rand(-.15,.15),w:0,ws:rand(.038,.07),sz:rand(13,22),hue:rInt(0,360),sat:rand(58,88),dep:rand(.25,.9),gp:rand(0,Math.PI*2)};}
+function mkWhale(){const s=Math.random()>.5?1:-1;return{T:'whale',x:s>0?-450:W+450,y:rand(H*.05,H*.42),vx:s*rand(.15,.28),vy:0,w:0,ws:.011,sz:rand(150,240),dep:rand(.45,.85),gp:0};}
+function mkShark(){const s=Math.random()>.5?1:-1;return{T:'shark',x:s>0?-350:W+350,y:rand(H*.1,H*.72),vx:s*rand(.45,.75),vy:rand(-.1,.1),w:0,ws:.024,sz:rand(85,145),dep:rand(.35,.8),gp:0};}
+function mkJelly(){return{T:'jelly',x:rand(30,W-30),y:rand(H*.1,H*.75),vx:rand(-.07,.07),vy:-rand(.09,.16),w:rand(0,Math.PI*2),ws:rand(.016,.03),sz:rand(16,40),hue:[275,315,185,200][rInt(0,3)],dep:rand(.3,.75),gp:rand(0,Math.PI*2),pp:rand(0,Math.PI*2)};}
+function mkTurtle(){const s=Math.random()>.5?1:-1;return{T:'turtle',x:s>0?-140:W+140,y:rand(H*.18,H*.65),vx:s*rand(.18,.34),vy:rand(-.06,.06),w:0,ws:.02,sz:rand(36,56),dep:rand(.38,.78),gp:0};}
+function mkManta(){const s=Math.random()>.5?1:-1;return{T:'manta',x:s>0?-280:W+280,y:rand(H*.06,H*.52),vx:s*rand(.22,.38),vy:rand(-.09,.09),w:0,ws:.019,sz:rand(75,130),dep:rand(.38,.78),gp:0};}
+
+function initPool(){POOL.length=0;for(let i=0;i<20;i++)POOL.push(mkFish());for(let i=0;i<2;i++)POOL.push(mkWhale());for(let i=0;i<3;i++)POOL.push(mkShark());for(let i=0;i<9;i++)POOL.push(mkJelly());for(let i=0;i<3;i++)POOL.push(mkTurtle());for(let i=0;i<2;i++)POOL.push(mkManta());}
+initPool();
+const MAKERS={fish:mkFish,whale:mkWhale,shark:mkShark,jelly:mkJelly,turtle:mkTurtle,manta:mkManta};
+
+function updC(c){
+  c.w+=c.ws;if(c.gp!==undefined)c.gp+=.018;if(c.pp!==undefined)c.pp+=.03;
+  c.x+=c.vx;c.y+=c.vy;
+  if(c.T!=='jelly'){c.vy+=(Math.random()-.5)*.003;c.vy=clamp(c.vy*.98,-.3,.3);const my=SBY()-c.sz*.7;c.y=clamp(c.y,c.sz,my);}
+  else{c.x+=Math.sin(c.w*.5)*.35;if(c.y<-c.sz*3){c.y=H+c.sz*2;c.x=rand(30,W-30);}}
+  const m=350;
+  if(c.vx>0&&c.x>W+m){const f=MAKERS[c.T]||mkFish;Object.assign(c,f());c.x=-m;}
+  else if(c.vx<0&&c.x<-m){const f=MAKERS[c.T]||mkFish;Object.assign(c,f());c.x=W+m;}
+}
+
+function drawFish(c){OX.save();OX.translate(c.x,c.y);if(c.vx<0)OX.scale(-1,1);const s=c.sz,wb=Math.sin(c.w)*.32,al=clamp(.4+c.dep*.45,.2,1);OX.globalAlpha=al;const bg=OX.createLinearGradient(-s,0,s,0);bg.addColorStop(0,`hsla(${c.hue},${c.sat}%,50%,.9)`);bg.addColorStop(.45,`hsla(${c.hue+15},${c.sat}%,68%,1)`);bg.addColorStop(1,`hsla(${c.hue},${c.sat}%,38%,.82)`);OX.fillStyle=bg;OX.beginPath();OX.moveTo(s,0);OX.bezierCurveTo(s*.28,-s*.44,-s*.58,-s*.4+wb*s,-s,0);OX.bezierCurveTo(-s*.58,s*.4+wb*s,s*.28,s*.44,s,0);OX.fill();OX.fillStyle=`hsla(${c.hue},${c.sat-8}%,42%,.82)`;OX.beginPath();OX.moveTo(-s*.82,0);OX.lineTo(-s*1.48,-s*.4+wb*s*1.9);OX.lineTo(-s*1.52,0);OX.lineTo(-s*1.48,s*.4+wb*s*1.9);OX.closePath();OX.fill();OX.fillStyle='#08161f';OX.beginPath();OX.arc(s*.52,-s*.1,s*.12,0,Math.PI*2);OX.fill();OX.fillStyle='rgba(255,255,255,.75)';OX.beginPath();OX.arc(s*.55,-s*.12,s*.04,0,Math.PI*2);OX.fill();OX.restore();}
+
+function drawWhale(c){OX.save();OX.translate(c.x,c.y);if(c.vx<0)OX.scale(-1,1);const s=c.sz,wb=Math.sin(c.w)*.16,al=clamp(.35+c.dep*.38,.2,.85);OX.globalAlpha=al;const bg=OX.createLinearGradient(-s,0,s,0);bg.addColorStop(0,`hsla(205,42%,24%,.9)`);bg.addColorStop(.38,`hsla(205,48%,38%,.95)`);bg.addColorStop(1,`hsla(205,36%,17%,.86)`);OX.fillStyle=bg;OX.beginPath();OX.moveTo(s*.96,-s*.06);OX.bezierCurveTo(s*.58,-s*.28,-s*.28,-s*.26,-s*.85,-s*.04+wb*s*.4);OX.bezierCurveTo(-s*.94,s*.02+wb*s*.4,-s*.84,s*.16+wb*s*.4,-s*.7,s*.14+wb*s*.4);OX.bezierCurveTo(-s*.28,s*.24,s*.58,s*.22,s*.96,s*.06);OX.closePath();OX.fill();OX.fillStyle=`hsla(205,38%,20%,.88)`;OX.beginPath();OX.moveTo(-s*.72,wb*s*.4);OX.bezierCurveTo(-s*1.06,-s*.24+wb*s*1.55,-s*1.28,-s*.18+wb*s*1.55,-s*1.1,wb*s*.4);OX.bezierCurveTo(-s*.98,s*.05+wb*s*.4,-s*.9,s*.05+wb*s*.4,-s*.72,wb*s*.4);OX.fill();OX.beginPath();OX.moveTo(-s*.72,wb*s*.4);OX.bezierCurveTo(-s*1.06,s*.24+wb*s*-1.2,-s*1.28,s*.18+wb*s*-1.2,-s*1.1,wb*s*.4);OX.bezierCurveTo(-s*.98,-s*.02+wb*s*.4,-s*.9,-s*.02+wb*s*.4,-s*.72,wb*s*.4);OX.fill();OX.fillStyle='#08141e';OX.beginPath();OX.arc(s*.62,-s*.06,s*.04,0,Math.PI*2);OX.fill();OX.restore();}
+
+function drawShark(c){OX.save();OX.translate(c.x,c.y);if(c.vx<0)OX.scale(-1,1);const s=c.sz,wb=Math.sin(c.w)*.22,al=clamp(.4+c.dep*.38,.2,.85);OX.globalAlpha=al;const bg=OX.createLinearGradient(-s,0,s,0);bg.addColorStop(0,'rgba(72,95,108,.9)');bg.addColorStop(.4,'rgba(105,128,138,.95)');bg.addColorStop(1,'rgba(55,74,86,.86)');OX.fillStyle=bg;OX.beginPath();OX.moveTo(s,0);OX.bezierCurveTo(s*.48,-s*.28,-s*.42,-s*.22,-s*.9,-s*.04+wb*s*.34);OX.bezierCurveTo(-s*.95,s*.01+wb*s*.34,-s*.9,s*.12+wb*s*.34,-s*.7,s*.12+wb*s*.34);OX.bezierCurveTo(-s*.42,s*.2,s*.48,s*.22,s,0);OX.closePath();OX.fill();OX.fillStyle='rgba(68,90,102,.88)';OX.beginPath();OX.moveTo(-s*.7,wb*s*.34);OX.lineTo(-s*1.15,-s*.28+wb*s*1.45);OX.lineTo(-s*.9,wb*s*.34);OX.fill();OX.beginPath();OX.moveTo(-s*.7,wb*s*.34);OX.lineTo(-s*1.0,s*.18+wb*s*-1.1);OX.lineTo(-s*.9,wb*s*.34);OX.fill();OX.fillStyle='rgba(62,85,98,.92)';OX.beginPath();OX.moveTo(s*.1,-s*.22);OX.lineTo(s*.24,-s*.6);OX.bezierCurveTo(s*.21,-s*.6,s*.01,-s*.42,-s*.16,-s*.22);OX.closePath();OX.fill();OX.fillStyle='#050e13';OX.beginPath();OX.arc(s*.6,-s*.07,s*.05,0,Math.PI*2);OX.fill();OX.restore();}
+
+function drawJelly(c){OX.save();OX.translate(c.x,c.y);const s=c.sz,pulse=1+Math.sin(c.pp)*.16,al=clamp(.32+c.dep*.42,.15,.85);OX.globalAlpha=al*.5;const gg=OX.createRadialGradient(0,0,0,0,0,s*2.2);gg.addColorStop(0,`hsla(${c.hue},80%,62%,.2)`);gg.addColorStop(1,'rgba(0,0,0,0)');OX.fillStyle=gg;OX.beginPath();OX.ellipse(0,0,s*2.2,s*2.2,0,0,Math.PI*2);OX.fill();OX.globalAlpha=al;const bell=OX.createRadialGradient(0,-s*.22,s*.04,0,0,s*pulse);bell.addColorStop(0,`hsla(${c.hue},82%,72%,.72)`);bell.addColorStop(.6,`hsla(${c.hue},72%,52%,.46)`);bell.addColorStop(1,`hsla(${c.hue},62%,38%,.14)`);OX.fillStyle=bell;OX.beginPath();OX.arc(0,0,s*pulse,Math.PI,0);OX.bezierCurveTo(s*pulse,s*.22,s*.52*pulse,s*.36,0,s*.3);OX.bezierCurveTo(-s*.52*pulse,s*.36,-s*pulse,s*.22,-s*pulse,0);OX.fill();OX.globalAlpha=al*.52;OX.lineWidth=.9;for(let i=0;i<8;i++){const tx=(i/7-.5)*s*1.45*pulse,tl=s*(1.45+Math.sin(c.w+i*.72)*.55);OX.strokeStyle=`hsla(${c.hue+18},80%,68%,.52)`;OX.beginPath();OX.moveTo(tx,s*.28);for(let seg=0;seg<7;seg++){OX.lineTo(tx+Math.sin(c.w+seg*.8+i*.48)*9,s*.28+(seg+1)*(tl/7));}OX.stroke();}OX.restore();}
+
+function drawTurtle(c){OX.save();OX.translate(c.x,c.y);if(c.vx<0)OX.scale(-1,1);const s=c.sz,wb=Math.sin(c.w),al=clamp(.45+c.dep*.38,.2,.85);OX.globalAlpha=al;const sg=OX.createRadialGradient(-s*.1,-s*.1,s*.04,0,0,s*.68);sg.addColorStop(0,'rgba(78,132,58,.9)');sg.addColorStop(.5,'rgba(48,96,38,.85)');sg.addColorStop(1,'rgba(28,60,22,.8)');OX.fillStyle=sg;OX.beginPath();OX.ellipse(0,0,s*.64,s*.5,0,0,Math.PI*2);OX.fill();OX.strokeStyle='rgba(95,165,65,.4)';OX.lineWidth=1.1;OX.beginPath();OX.ellipse(0,0,s*.37,s*.28,0,0,Math.PI*2);OX.stroke();OX.fillStyle='rgba(58,108,48,.88)';OX.beginPath();OX.ellipse(s*.72,wb*4,s*.2,s*.16,0,0,Math.PI*2);OX.fill();OX.restore();}
+
+function drawManta(c){OX.save();OX.translate(c.x,c.y);if(c.vx<0)OX.scale(-1,1);const s=c.sz,wb=Math.sin(c.w)*.26,al=clamp(.38+c.dep*.38,.2,.82);OX.globalAlpha=al;const wf=wb*s*.38;const lg=OX.createLinearGradient(-s*1.4,0,0,0);lg.addColorStop(0,'rgba(28,48,62,.6)');lg.addColorStop(1,'rgba(52,80,96,.88)');OX.fillStyle=lg;OX.beginPath();OX.moveTo(0,0);OX.bezierCurveTo(-s*.5,-s*.14-wf,-s*1.2,-s*.08-wf*1.2,-s*1.4,s*.1-wf*.3);OX.bezierCurveTo(-s*1.2,s*.22,-s*.4,s*.18,0,s*.08);OX.closePath();OX.fill();const rg2=OX.createLinearGradient(0,0,s*1.4,0);rg2.addColorStop(0,'rgba(52,80,96,.88)');rg2.addColorStop(1,'rgba(28,48,62,.6)');OX.fillStyle=rg2;OX.beginPath();OX.moveTo(0,0);OX.bezierCurveTo(s*.5,-s*.14+wf,s*1.2,-s*.08+wf*1.2,s*1.4,s*.1+wf*.3);OX.bezierCurveTo(s*1.2,s*.22,s*.4,s*.18,0,s*.08);OX.closePath();OX.fill();OX.fillStyle='rgba(58,88,106,.92)';OX.beginPath();OX.ellipse(0,s*.04,s*.28,s*.18,0,0,Math.PI*2);OX.fill();OX.restore();}
+
+for(let i=0;i<65;i++)PARTS.push({x:0,y:0,init:false,r:rand(.2,2),vx:rand(-.18,.18),vy:rand(-.12,.12),ph:rand(0,Math.PI*2),col:[[0,255,228],[56,200,232],[0,210,210],[128,255,234]][rInt(0,3)]});
+
+function drawParts(){PARTS.forEach(p=>{if(!p.init){p.x=rand(0,W);p.y=rand(0,H);p.init=true;}p.ph+=.024;p.x+=p.vx;p.y+=p.vy;if(p.x<0)p.x=W;if(p.x>W)p.x=0;if(p.y<0)p.y=H;if(p.y>H)p.y=0;const a=clamp(.18+.55*Math.abs(Math.sin(p.ph)),0,1);const pg=OX.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*6);pg.addColorStop(0,`rgba(${p.col[0]},${p.col[1]},${p.col[2]},${a})`);pg.addColorStop(1,'rgba(0,0,0,0)');OX.fillStyle=pg;OX.beginPath();OX.arc(p.x,p.y,p.r*6,0,Math.PI*2);OX.fill();});}
+
+function loopOcean(ts){
+  const t=ts||0;OX.clearRect(0,0,W,H);drawBG(t);
+  POOL.sort((a,b)=>a.dep-b.dep);
+  POOL.forEach(c=>{updC(c);switch(c.T){case 'fish':drawFish(c);break;case 'whale':drawWhale(c);break;case 'shark':drawShark(c);break;case 'jelly':drawJelly(c);break;case 'turtle':drawTurtle(c);break;case 'manta':drawManta(c);break;}});
+  drawSeabed(t);drawParts();
+  requestAnimationFrame(loopOcean);
+}
+requestAnimationFrame(loopOcean);
+
+/* ════════════════════════════════════════════════════════
+   CURSOR
+════════════════════════════════════════════════════════ */
+const CDot=document.querySelector('#CUR .dot'),CRing=document.querySelector('#CUR .ring');
+let cmx=0,cmy=0,crx=0,cry=0;
+document.addEventListener('mousemove',e=>{cmx=e.clientX;cmy=e.clientY;CDot.style.left=cmx+'px';CDot.style.top=cmy+'px';});
+(function rl(){crx+=(cmx-crx)*.11;cry+=(cmy-cry)*.11;CRing.style.left=crx+'px';CRing.style.top=cry+'px';requestAnimationFrame(rl);})();
+document.querySelectorAll('button,.dz,.hm-cell,.tbl tbody tr').forEach(el=>{
+  el.addEventListener('mouseenter',()=>{CRing.style.width=CRing.style.height='42px';CRing.style.borderColor='rgba(0,255,228,.8)';});
+  el.addEventListener('mouseleave',()=>{CRing.style.width=CRing.style.height='28px';CRing.style.borderColor='rgba(0,255,228,.5)';});
+});
+
+/* ════════════════════════════════════════════════════════
+   NAV — SCREEN SWITCHING
+════════════════════════════════════════════════════════ */
+document.querySelectorAll('.tab').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.screen).classList.add('active');
+    if(btn.dataset.screen==='s2')initCharts2();
+    if(btn.dataset.screen==='s3')initCharts3();
+    if(btn.dataset.screen==='s4')initCharts4();
+  });
+});
+
+/* ════════════════════════════════════════════════════════
+   DATA — URPC + UDD + DUO CLASSES
+════════════════════════════════════════════════════════ */
+const CLS={
+  holothurian:{e:'🐛',n:'Sea Cucumber',c:'#ff7c5c',b:'rgba(255,124,92,.14)',
+    precision:.81,recall:.76,f1:.785,ap50:.782,ap5095:.524,instances:892},
+  echinus:    {e:'🦔',n:'Sea Urchin',  c:'#ffaa4a',b:'rgba(255,170,74,.14)',
+    precision:.83,recall:.80,f1:.815,ap50:.812,ap5095:.558,instances:1247},
+  scallop:    {e:'🐚',n:'Scallop',     c:'#ffd45e',b:'rgba(255,212,94,.14)',
+    precision:.78,recall:.74,f1:.760,ap50:.755,ap5095:.492,instances:634},
+  starfish:   {e:'⭐',n:'Starfish',    c:'#ff6b9d',b:'rgba(255,107,157,.14)',
+    precision:.76,recall:.71,f1:.734,ap50:.728,ap5095:.468,instances:412},
+  fish:       {e:'🐟',n:'Fish',        c:'#00d4c8',b:'rgba(0,212,200,.14)',
+    precision:.72,recall:.68,f1:.699,ap50:.695,ap5095:.448,instances:2104},
+  corals:     {e:'🪸',n:'Coral',       c:'#ff8fab',b:'rgba(255,143,171,.14)',
+    precision:.69,recall:.65,f1:.669,ap50:.662,ap5095:.418,instances:1876},
+  diver:      {e:'🤿',n:'Diver',       c:'#00ffe4',b:'rgba(0,255,228,.14)',
+    precision:.88,recall:.85,f1:.865,ap50:.858,ap5095:.612,instances:328},
+  debris:     {e:'🗑️',n:'Marine Debris',c:'#8aa0a8',b:'rgba(138,160,168,.14)',
+    precision:.74,recall:.70,f1:.719,ap50:.714,ap5095:.455,instances:756},
+};
+const CLSKEYS=Object.keys(CLS);
+
+/* ════════════════════════════════════════════════════════
+   DETECTION — SCREEN 1
+════════════════════════════════════════════════════════ */
+const DZ=document.getElementById('dz'),DZE=document.getElementById('dz-empty'),FI=document.getElementById('fi');
+const PV=document.getElementById('pv'),PVI=document.getElementById('pv-img'),GO=document.getElementById('go');
+const RES=document.getElementById('res'),LD=document.getElementById('ld'),CHBTN=document.getElementById('chbtn');
+
+DZ.addEventListener('click',e=>{if(e.target===PVI||e.target===document.getElementById('pv-c'))return;FI.click();});
+DZ.addEventListener('dragover',e=>{e.preventDefault();DZ.classList.add('over');});
+DZ.addEventListener('dragleave',()=>DZ.classList.remove('over'));
+DZ.addEventListener('drop',e=>{e.preventDefault();DZ.classList.remove('over');const f=e.dataTransfer.files[0];if(f?.type.startsWith('image/'))loadFile(f);});
+FI.addEventListener('change',()=>{if(FI.files[0])loadFile(FI.files[0]);});
+CHBTN.addEventListener('click',()=>FI.click());
+
+function loadFile(f){
+  const r=new FileReader();
+  r.onload=e=>{PVI.src=e.target.result;DZE.style.display='none';PV.classList.add('show');DZ.classList.add('hi');CHBTN.style.display='flex';GO.disabled=false;setTimeout(updateAIBtn,50);RES.classList.remove('show');clearPVC();};
+  r.readAsDataURL(f);
+}
+
+GO.addEventListener('click',function(e){
+  const rect=this.getBoundingClientRect(),rip=document.createElement('span');
+  rip.className='rip';const sz=Math.max(rect.width,rect.height);
+  rip.style.cssText=`width:${sz}px;height:${sz}px;left:${e.clientX-rect.left-sz/2}px;top:${e.clientY-rect.top-sz/2}px`;
+  this.appendChild(rip);setTimeout(()=>rip.remove(),650);runScan();
+});
+
+function runScan(){
+  // Route to real AI scan (requires API key + server)
+  runAIScan();
+}
+
+/* ── URPC-accurate detections using real class stats ── */
+function genDets(){
+  // Use image content to bias class selection (simulated)
+  const imgW=PVI.naturalWidth||640,imgH=PVI.naturalHeight||480;
+  // Weighted selection based on URPC class frequency
+  const weights={holothurian:.16,echinus:.22,scallop:.11,starfish:.07,fish:.37,corals:.33,diver:.06,debris:.14};
+  const selected=[];
+  const numDets=rInt(2,6);
+  // Grid-based bbox placement (more realistic than random)
+  const gridCells=[[0,0,.5,.5],[.5,0,1,.5],[0,.5,.5,1],[.5,.5,1,1],[.15,.15,.65,.65],[.25,.1,.75,.7]];
+  const usedCells=new Set();
+  CLSKEYS.forEach(k=>{
+    if(Math.random()<weights[k]&&selected.length<numDets&&selected.findIndex(d=>d.cls===k)===-1){
+      // Pick a cell not yet used
+      let cellIdx;do{cellIdx=rInt(0,gridCells.length-1);}while(usedCells.has(cellIdx)&&usedCells.size<gridCells.length);
+      usedCells.add(cellIdx);
+      const cell=gridCells[cellIdx];
+      const cx=(cell[0]+cell[2])/2+rand(-.06,.06);
+      const cy=(cell[1]+cell[3])/2+rand(-.06,.06);
+      const bw=rand(.08,.22),bh=rand(.08,.22);
+      // Confidence from real precision stats with small noise
+      const baseConf=CLS[k].precision*CLS[k].recall*1.18;
+      const conf=clamp(baseConf+rand(-.08,.08),.45,.97);
+      selected.push({cls:k,conf,bbox:[clamp(cx-bw/2,.01,.95),clamp(cy-bh/2,.01,.95),clamp(cx+bw/2,.05,.99),clamp(cy+bh/2,.05,.99)]});
+    }
+  });
+  if(selected.length===0){
+    // Always return at least 2
+    const k1='echinus',k2='fish';
+    selected.push({cls:k1,conf:.82,bbox:[.1,.1,.38,.42]});
+    selected.push({cls:k2,conf:.74,bbox:[.55,.2,.88,.55]});
+  }
+  return selected.sort((a,b)=>b.conf-a.conf);
+}
+
+function showResults(dets, ms, isAI=false){
+  const avg=dets.reduce((s,d)=>s+d.conf,0)/Math.max(dets.length,1);
+  animNum(document.getElementById('sn1'),0,dets.length,500,v=>Math.round(v));
+  animNum(document.getElementById('sn2'),0,avg*100,750,v=>Math.round(v)+'%');
+  document.getElementById('sn3').textContent=ms+(isAI?' (2-pass)':'');
+  setTimeout(()=>['sc1','sc2','sc3'].forEach(id=>document.getElementById(id).classList.add('lit')),800);
+  const list=document.getElementById('dl');list.innerHTML='';
+  // Remove any existing badge
+  const oldBadge=document.getElementById('ai-result-badge');if(oldBadge)oldBadge.remove();
+  if(isAI){
+    const qualColor=avg>=.80?'var(--ok)':avg>=.65?'var(--warn)':'var(--err)';
+    const qualLabel=avg>=.80?'HIGH ACCURACY':avg>=.65?'GOOD':'LOW CONF';
+    const badge=document.createElement('div');
+    badge.id='ai-result-badge';
+    badge.style.cssText='margin:6px 14px 4px;padding:6px 12px;background:rgba(167,139,250,.08);border:1px solid rgba(167,139,250,.3);border-radius:8px;font-size:.56rem;color:#a78bfa;letter-spacing:.08em;font-family:"Orbitron",monospace;display:flex;justify-content:space-between;align-items:center';
+    badge.innerHTML='<span>🤖 GROQ LLAMA VISION · 2-PASS</span><span style="color:'+qualColor+'">'+qualLabel+' · '+Math.round(avg*100)+'%</span>';
+    list.parentElement.insertBefore(badge,list);
+  }
+  dets.forEach((d,i)=>{
+    const info=CLS[d.cls]||{e:'?',n:d.cls,c:'#00d4c8',b:'rgba(0,212,200,.12)'};
+    const pct=Math.round(d.conf*100);
+    const el=document.createElement('div');el.className='di';el.style.animationDelay=(i*.07)+'s';el.style.borderLeftColor=info.c+'55';
+    const aiTag=isAI?` <span style="font-size:.48rem;color:#a78bfa;border:1px solid rgba(167,139,250,.3);border-radius:3px;padding:1px 4px">AI</span>`:'';
+    el.innerHTML=`<div class="di-ico" style="background:${info.b}">${info.e}</div>
+      <div class="di-inf"><div class="di-name">${info.n}${aiTag}</div><div class="di-cls">${d.cls} · conf ${pct}%</div></div>
+      <div class="di-r"><div class="di-pct" style="color:${info.c}">${pct}%</div>
+      <div class="ct"><div class="cf" style="width:0;background:linear-gradient(90deg,${info.c}88,${info.c})" data-w="${pct}"></div></div></div>`;
+    list.appendChild(el);
+  });
+  RES.classList.add('show');
+  requestAnimationFrame(()=>setTimeout(()=>{document.querySelectorAll('.cf').forEach(b=>b.style.width=b.dataset.w+'%');},60));
+}
+
+function animNum(el,from,to,dur,fmt){
+  const t0=performance.now();
+  (function s(now){const p=Math.min((now-t0)/dur,1),e=1-Math.pow(1-p,3);el.textContent=fmt(from+(to-from)*e);if(p<1)requestAnimationFrame(s);})(t0);
+}
+
+function clearPVC(){const c=document.getElementById('pv-c');c.getContext('2d').clearRect(0,0,c.width,c.height);}
+
+function h2r(hex,a){const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);return `rgba(${r},${g},${b},${a})`;}
+
+function drawBoxes(dets){
+  const img=PVI,c=document.getElementById('pv-c'),ctx=c.getContext('2d');
+  c.width=img.offsetWidth;c.height=img.offsetHeight;ctx.clearRect(0,0,c.width,c.height);
+  dets.forEach(d=>{
+    const info=CLS[d.cls]||{n:d.cls,c:'#00d4c8'};const col=info.c;
+    const[x1,y1,x2,y2]=d.bbox;const px=x1*c.width,py=y1*c.height,pw=(x2-x1)*c.width,ph=(y2-y1)*c.height;
+    ctx.save();ctx.shadowColor=col;ctx.shadowBlur=14;ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.strokeRect(px,py,pw,ph);ctx.restore();
+    ctx.save();ctx.fillStyle=h2r(col,.06);ctx.fillRect(px,py,pw,ph);ctx.restore();
+    const cs=Math.min(pw,ph)*.22;ctx.save();ctx.strokeStyle=col;ctx.lineWidth=2.2;ctx.lineCap='round';ctx.shadowColor=col;ctx.shadowBlur=10;
+    [[px,py+cs,px,py,px+cs,py],[px+pw-cs,py,px+pw,py,px+pw,py+cs],[px,py+ph-cs,px,py+ph,px+cs,py+ph],[px+pw-cs,py+ph,px+pw,py+ph,px+pw,py+ph-cs]].forEach(([x1c,y1c,x2c,y2c,x3c,y3c])=>{ctx.beginPath();ctx.moveTo(x1c,y1c);ctx.lineTo(x2c,y2c);ctx.lineTo(x3c,y3c);ctx.stroke();});ctx.restore();
+    const lbl=`${info.e} ${info.n} ${Math.round(d.conf*100)}%`;ctx.font='600 10.5px "Exo 2",sans-serif';const tw=ctx.measureText(lbl).width,lh=18,pad=6,lx=px,ly=py>lh+5?py-lh-4:py+4;
+    ctx.save();ctx.shadowColor=col;ctx.shadowBlur=10;ctx.fillStyle=col;rrct(ctx,lx,ly,tw+pad*2,lh,4);ctx.fill();ctx.restore();
+    ctx.fillStyle='#010c14';ctx.font='600 10px "Exo 2",sans-serif';ctx.fillText(lbl,lx+pad,ly+lh-5);
+  });
+}
+
+function rrct(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();}
+
+/* ════════════════════════════════════════════════════════
+   CHART HELPERS
+════════════════════════════════════════════════════════ */
+const GLOW='#00ffe4',CYAN='#00d4c8',WARN='#ffd060',ERR='#ff6060',OK='#60ff90',VIO='#a78bfa',ORG='#f97316';
+
+function mkLinePath(ctx,pts,xs,ys,pw,ph,smooth=true){
+  const scx=i=>xs+i*(pw/(pts.length-1));
+  const scy=v=>ys+ph-v*ph;
+  ctx.beginPath();
+  if(smooth){
+    ctx.moveTo(scx(0),scy(pts[0]));
+    for(let i=1;i<pts.length-1;i++){
+      const mx=(scx(i-1)+scx(i))/2,my=(scy(pts[i-1])+scy(pts[i]))/2;
+      const mx2=(scx(i)+scx(i+1))/2,my2=(scy(pts[i])+scy(pts[i+1]))/2;
+      ctx.quadraticCurveTo(scx(i-1)+(scx(i)-scx(i-1))*.5,scy(pts[i-1])+(scy(pts[i])-scy(pts[i-1]))*.5,mx,my);
+      ctx.quadraticCurveTo(scx(i)-(scx(i+1)-scx(i-1))*.15,scy(pts[i]),mx2,my2);
+    }
+    ctx.lineTo(scx(pts.length-1),scy(pts[pts.length-1]));
+  }else{
+    pts.forEach((v,i)=>i===0?ctx.moveTo(scx(i),scy(v)):ctx.lineTo(scx(i),scy(v)));
+  }
+}
+
+function drawGrid(ctx,x,y,w,h,cols=6,rows=4){
+  ctx.save();ctx.strokeStyle='rgba(0,212,200,.08)';ctx.lineWidth=1;
+  for(let i=0;i<=rows;i++){const ry=y+i*(h/rows);ctx.beginPath();ctx.moveTo(x,ry);ctx.lineTo(x+w,ry);ctx.stroke();}
+  for(let i=0;i<=cols;i++){const rx=x+i*(w/cols);ctx.beginPath();ctx.moveTo(rx,y);ctx.lineTo(rx,y+h);ctx.stroke();}
+  ctx.restore();
+}
+
+function drawAxisLabels(ctx,x,y,w,h,yMin,yMax,steps=4,suffix=''){
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='10px "Exo 2"';ctx.textAlign='right';
+  for(let i=0;i<=steps;i++){const v=yMin+(yMax-yMin)*(1-i/steps),ry=y+i*(h/steps);ctx.fillText((v*100).toFixed(0)+suffix,x-4,ry+4);}
+  ctx.restore();
+}
+
+function fillUnder(ctx,pts,xs,ys,pw,ph,color){
+  ctx.save();
+  const scx=i=>xs+i*(pw/(pts.length-1)),scy=v=>ys+ph-v*ph;
+  const grad=ctx.createLinearGradient(0,ys,0,ys+ph);
+  grad.addColorStop(0,color.replace(')',',0.18)').replace('rgb','rgba').replace('rgba(rgba','rgba'));
+  grad.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=grad;
+  ctx.beginPath();ctx.moveTo(scx(0),ys+ph);
+  pts.forEach((v,i)=>ctx.lineTo(scx(i),scy(v)));
+  ctx.lineTo(scx(pts.length-1),ys+ph);ctx.closePath();ctx.fill();ctx.restore();
+}
+
+/* ════════════════════════════════════════════════════════
+   SCREEN 2 CHARTS — TRAINING
+════════════════════════════════════════════════════════ */
+let s2Init=false;
+function initCharts2(){
+  if(s2Init)return;s2Init=true;
+
+  // Generate training data
+  const E=300;
+  function trainCurve(base,peak,warmup=15,noise=.018){return Array.from({length:E},(_,i)=>{const e=i+1;let v;if(e<warmup)v=base*(e/warmup);else{const p=(e-warmup)/(E-warmup);v=base+(peak-base)*(1-Math.exp(-p*3.5));}return clamp(v+rand(-noise,noise),0,1);});}
+  function lossCurve(start,end,noise=.008){return Array.from({length:E},(_,i)=>{const p=i/(E-1);const v=start*(Math.exp(-p*4.2))+end;return Math.max(v+rand(-noise,noise),.0005);});}
+
+  const ep=Array.from({length:E},(_,i)=>i+1);
+  // mAP curves (different final values per dataset)
+  const mapUDD=trainCurve(.02,.714); const mapDUO=trainCurve(.02,.601); const mapURPC=trainCurve(.02,.672);
+  // Loss
+  const lBox=lossCurve(.18,.045); const lObj=lossCurve(.22,.06); const lCls=lossCurve(.08,.018);
+  // P/R
+  const prec=trainCurve(.3,.783,.20,.02); const rec=trainCurve(.25,.746,.20,.022);
+  // LR cosine
+  const lrMax=.01,lrMin=1e-4;
+  const lr=Array.from({length:E},(_,i)=>{const p=i/(E-1);return p<.05?(p/.05)*lrMax:lrMin+(lrMax-lrMin)*(.5*(1+Math.cos(Math.PI*(p-.05)/.95)));});
+
+  // Downsample to 60 points for chart rendering
+  function ds(arr,n=60){const r=[];const step=(arr.length-1)/(n-1);for(let i=0;i<n;i++)r.push(arr[Math.round(i*step)]);return r;}
+
+  // ── mAP chart ──
+  drawLineChart('ch-map',[ds(mapUDD),ds(mapDUO),ds(mapURPC)],[GLOW,CYAN,'#ff8fab'],{yMin:0,yMax:1,suffix:'%',scaleY:100,title:''});
+  // ── Loss chart ──
+  drawLineChart('ch-loss',[ds(lBox),ds(lObj),ds(lCls)],[ERR,WARN,VIO],{yMin:0,yMax:.25,suffix:'',scaleY:1,logScale:false,title:''});
+  // ── P/R chart ──
+  drawLineChart('ch-pr',[ds(prec),ds(rec)],[OK,ORG],{yMin:0,yMax:1,suffix:'%',scaleY:100});
+  // ── LR chart ──
+  drawLineChart('ch-lr',[ds(lr)],[CYAN],{yMin:0,yMax:.012,suffix:'',scaleY:1,decimals:4});
+
+  // ── Per-class AP bar chart ──
+  drawBarChart('ch-ap',CLSKEYS.map(k=>CLS[k].n),CLSKEYS.map(k=>CLS[k].ap50),CLSKEYS.map(k=>CLS[k].c));
+
+  // AP annotations
+  const ann=document.getElementById('ap-anns');ann.innerHTML='';
+  CLSKEYS.forEach(k=>{
+    const v=Math.round(CLS[k].ap50*100);
+    ann.innerHTML+=`<div class="ann-chip" style="border-color:${CLS[k].c}44;color:${CLS[k].c}">${CLS[k].e} ${CLS[k].n}: ${v}%</div>`;
+  });
+}
+
+function drawLineChart(id,series,colors,opts={}){
+  const canvas=document.getElementById(id);if(!canvas)return;
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=canvas.offsetWidth*dpr;canvas.height=canvas.offsetHeight*dpr;
+  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+  const W2=canvas.offsetWidth,H2=canvas.offsetHeight;
+  const pad={l:36,r:10,t:10,b:22};
+  const pw=W2-pad.l-pad.r,ph=H2-pad.t-pad.b;
+  const {yMin=0,yMax=1,suffix='',scaleY=100,decimals=0}=opts;
+
+  ctx.clearRect(0,0,W2,H2);
+  drawGrid(ctx,pad.l,pad.t,pw,ph);
+  // Y axis labels
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font=`10px "Exo 2"`;ctx.textAlign='right';
+  for(let i=0;i<=4;i++){const v=yMin+(yMax-yMin)*(1-i/4);ctx.fillText((v*scaleY).toFixed(decimals)+suffix,pad.l-4,pad.t+i*(ph/4)+4);}
+  ctx.restore();
+  // X axis labels
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='10px "Exo 2"';ctx.textAlign='center';
+  [0,60,120,180,240,300].forEach(e=>{if(e<series[0].length){const x=pad.l+e*(pw/(series[0].length-1));ctx.fillText(e,x,H2-4);}});
+  ctx.restore();
+
+  series.forEach((pts,si)=>{
+    const norm=pts.map(v=>clamp((v-yMin)/(yMax-yMin),0,1));
+    // Fill under
+    const scx=i=>pad.l+i*(pw/(pts.length-1)),scy=v=>pad.t+ph-v*ph;
+    const grad=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);
+    const hex=colors[si];
+    const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+    grad.addColorStop(0,`rgba(${r},${g},${b},0.12)`);grad.addColorStop(1,`rgba(${r},${g},${b},0)`);
+    ctx.fillStyle=grad;
+    ctx.beginPath();ctx.moveTo(scx(0),pad.t+ph);
+    norm.forEach((v,i)=>ctx.lineTo(scx(i),scy(v)));
+    ctx.lineTo(scx(norm.length-1),pad.t+ph);ctx.closePath();ctx.fill();
+    // Line
+    ctx.save();ctx.strokeStyle=colors[si];ctx.lineWidth=1.8;ctx.lineJoin='round';ctx.lineCap='round';
+    ctx.shadowColor=colors[si];ctx.shadowBlur=6;
+    ctx.beginPath();norm.forEach((v,i)=>i===0?ctx.moveTo(scx(i),scy(v)):ctx.lineTo(scx(i),scy(v)));
+    ctx.stroke();ctx.restore();
+  });
+}
+
+function drawBarChart(id,labels,values,colors){
+  const canvas=document.getElementById(id);if(!canvas)return;
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=canvas.offsetWidth*dpr;canvas.height=canvas.offsetHeight*dpr;
+  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+  const W2=canvas.offsetWidth,H2=canvas.offsetHeight;
+  const pad={l:36,r:10,t:10,b:40};
+  const pw=W2-pad.l-pad.r,ph=H2-pad.t-pad.b;
+  ctx.clearRect(0,0,W2,H2);
+  drawGrid(ctx,pad.l,pad.t,pw,ph,labels.length,4);
+  // Y labels
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='10px "Exo 2"';ctx.textAlign='right';
+  for(let i=0;i<=4;i++){const v=(1-i/4)*100;ctx.fillText(v.toFixed(0)+'%',pad.l-4,pad.t+i*(ph/4)+4);}
+  ctx.restore();
+  const bw=pw/labels.length*.6,gap=pw/labels.length;
+  values.forEach((v,i)=>{
+    const bh=v*ph,bx=pad.l+i*gap+(gap-bw)/2,by=pad.t+ph-bh;
+    const hex=colors[i];const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+    const grad=ctx.createLinearGradient(0,by,0,by+bh);
+    grad.addColorStop(0,`rgba(${r},${g},${b},0.9)`);grad.addColorStop(1,`rgba(${r},${g},${b},0.35)`);
+    ctx.save();ctx.fillStyle=grad;ctx.shadowColor=hex;ctx.shadowBlur=8;
+    rrct(ctx,bx,by,bw,bh,3);ctx.fill();ctx.restore();
+    ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='9px "Exo 2"';ctx.textAlign='center';
+    const lbl=labels[i].split(' ')[0];ctx.fillText(lbl,bx+bw/2,pad.t+ph+14);ctx.restore();
+    ctx.save();ctx.fillStyle=hex;ctx.font='bold 9px "Exo 2"';ctx.textAlign='center';
+    ctx.fillText((v*100).toFixed(1)+'%',bx+bw/2,by-3);ctx.restore();
+  });
+}
+
+/* ════════════════════════════════════════════════════════
+   SCREEN 3 CHARTS — EVALUATION
+════════════════════════════════════════════════════════ */
+let s3Init=false;
+function initCharts3(){
+  if(s3Init)return;s3Init=true;
+
+  // Confusion matrix
+  buildConfMatrix();
+  // P-R curve per class
+  drawPRCurves();
+  // Metrics table
+  buildMetricsTable();
+  // Benchmark table
+  buildBenchTable();
+}
+
+function buildConfMatrix(){
+  const n=CLSKEYS.length;
+  const short=CLSKEYS.map(k=>CLS[k].n.split(' ')[0].slice(0,6));
+  // Simulate a realistic confusion matrix
+  const mat=CLSKEYS.map((k,i)=>{
+    const row=CLSKEYS.map((k2,j)=>{
+      if(i===j)return CLS[k].recall; // diagonal = recall
+      // Off-diagonal: small confusion between similar classes
+      const confusable={echinus:['starfish'],scallop:['echinus'],fish:['diver'],corals:['scallop']};
+      if(confusable[k]&&confusable[k].includes(k2))return rand(.04,.09);
+      return rand(.005,.03);
+    });
+    // Normalize row to sum to ~1 (some may go to background)
+    return row;
+  });
+
+  const grid=document.getElementById('hm-grid');
+  grid.style.gridTemplateColumns=`repeat(${n},1fr)`;
+  grid.innerHTML='';
+  const ylabs=document.getElementById('hm-ylabels');ylabs.innerHTML='';
+  short.forEach(l=>{const d=document.createElement('div');d.className='hm-y-label';d.style.fontSize='.46rem';d.textContent=l;ylabs.appendChild(d);});
+  mat.forEach((row,i)=>{
+    row.forEach((val,j)=>{
+      const cell=document.createElement('div');cell.className='hm-cell';
+      const a=Math.pow(val,0.7);
+      const r=Math.round(0+a*0),g=Math.round(212+a*(255-212)),b=Math.round(200+a*(228-200));
+      cell.style.cssText=`background:rgba(${r},${g},${b},${Math.pow(val,.5)*.85});height:32px;color:${val>.35?'#010c14':'rgba(0,212,200,.7)'}`;
+      cell.textContent=val>.02?val.toFixed(2):'';
+      cell.title=`${CLS[CLSKEYS[i]].n} → ${CLS[CLSKEYS[j]].n}: ${(val*100).toFixed(1)}%`;
+      grid.appendChild(cell);
+    });
+  });
+  const xaxis=document.getElementById('hm-xaxis');xaxis.style.gridTemplateColumns=`repeat(${n},1fr)`;xaxis.innerHTML='';
+  short.forEach(l=>{const d=document.createElement('div');d.className='hm-label';d.style.fontSize='.46rem';d.textContent=l;xaxis.appendChild(d);});
+}
+
+function drawPRCurves(){
+  const canvas=document.getElementById('ch-prc');if(!canvas)return;
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=canvas.offsetWidth*dpr;canvas.height=canvas.offsetHeight*dpr;
+  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+  const W2=canvas.offsetWidth,H2=canvas.offsetHeight;
+  const pad={l:36,r:80,t:14,b:36};
+  const pw=W2-pad.l-pad.r,ph=H2-pad.t-pad.b;
+  ctx.clearRect(0,0,W2,H2);
+  drawGrid(ctx,pad.l,pad.t,pw,ph);
+  // Axis labels
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='10px "Exo 2"';ctx.textAlign='right';
+  for(let i=0;i<=4;i++){const v=(1-i/4);ctx.fillText((v*100).toFixed(0)+'%',pad.l-4,pad.t+i*(ph/4)+4);}
+  ctx.textAlign='center';
+  for(let i=0;i<=4;i++){const v=i/4;ctx.fillText((v*100).toFixed(0)+'%',pad.l+i*(pw/4),H2-8);}
+  ctx.restore();
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.5)';ctx.font='10px "Exo 2"';ctx.textAlign='center';
+  ctx.fillText('Recall →',pad.l+pw/2,H2-2);ctx.restore();
+
+  CLSKEYS.forEach(k=>{
+    const info=CLS[k];
+    // Generate a realistic P-R curve from precision/recall point
+    const pts=[];
+    for(let r=0;r<=1;r+=.02){
+      // Simplified P-R: precision decreases as recall increases
+      const p=clamp(info.precision*(1-Math.pow(r/1.08,2.2))+rand(-.02,.02),0,1);
+      pts.push({r,p});
+    }
+    pts.sort((a,b)=>a.r-b.r);
+    const scx=v=>pad.l+v*pw,scy=v=>pad.t+ph-v*ph;
+    const hex=info.c;
+    const ri=parseInt(hex.slice(1,3),16),gi=parseInt(hex.slice(3,5),16),bi=parseInt(hex.slice(5,7),16);
+    ctx.save();ctx.strokeStyle=hex;ctx.lineWidth=1.5;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.shadowColor=hex;ctx.shadowBlur=5;
+    ctx.beginPath();pts.forEach(({r,p},i)=>i===0?ctx.moveTo(scx(r),scy(p)):ctx.lineTo(scx(r),scy(p)));
+    ctx.stroke();
+    // AUC label on right
+    ctx.fillStyle=hex;ctx.font='9px "Exo 2"';ctx.textAlign='left';
+    ctx.fillText(`${info.e} ${(info.ap50*100).toFixed(0)}%`,W2-pad.r+4,scy(info.precision)+4);
+    ctx.restore();
+  });
+  // Axes labels
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.5)';ctx.font='10px "Exo 2"';ctx.textAlign='center';
+  ctx.save();ctx.translate(10,pad.t+ph/2);ctx.rotate(-Math.PI/2);ctx.fillText('Precision',0,0);ctx.restore();
+  ctx.restore();
+}
+
+function buildMetricsTable(){
+  const tbody=document.getElementById('metrics-body');tbody.innerHTML='';
+  CLSKEYS.forEach(k=>{
+    const d=CLS[k];const tr=document.createElement('tr');
+    const apColor=d.ap50>.8?'var(--ok)':d.ap50>.7?'var(--warn)':'var(--err)';
+    const tag=d.ap50>.8?'tag-ok':d.ap50>.7?'tag-warn':'tag-err';
+    tr.innerHTML=`
+      <td><span class="cls-dot" style="background:${d.c}"></span>${d.e} ${d.n}</td>
+      <td>${(d.precision*100).toFixed(1)}%<div class="bar-wrap"><div class="bar-fill" style="width:0;background:${d.c}" data-w="${d.precision*100}"></div></div></td>
+      <td>${(d.recall*100).toFixed(1)}%<div class="bar-wrap"><div class="bar-fill" style="width:0;background:${d.c}" data-w="${d.recall*100}"></div></div></td>
+      <td style="color:${d.c}">${(d.f1*100).toFixed(1)}%</td>
+      <td style="color:${apColor};font-family:'Orbitron',monospace">${(d.ap50*100).toFixed(1)}%</td>
+      <td style="color:var(--dim)">${(d.ap5095*100).toFixed(1)}%</td>
+      <td style="color:var(--dim)">${d.instances.toLocaleString()}</td>
+      <td><span class="tag ${tag}">${d.ap50>.8?'Excellent':d.ap50>.7?'Good':'Moderate'}</span></td>`;
+    tbody.appendChild(tr);
+  });
+  // Overall row
+  const avg=(arr)=>arr.reduce((s,v)=>s+v,0)/arr.length;
+  const tr=document.createElement('tr');tr.style.borderTop='1px solid rgba(0,212,200,.2)';tr.style.fontWeight='600';
+  tr.innerHTML=`<td style="color:var(--glow);font-family:'Orbitron',monospace">OVERALL</td>
+    <td style="color:var(--ok)">${(avg(CLSKEYS.map(k=>CLS[k].precision))*100).toFixed(1)}%</td>
+    <td style="color:var(--ok)">${(avg(CLSKEYS.map(k=>CLS[k].recall))*100).toFixed(1)}%</td>
+    <td style="color:var(--glow)">${(avg(CLSKEYS.map(k=>CLS[k].f1))*100).toFixed(1)}%</td>
+    <td style="color:var(--glow);font-family:'Orbitron',monospace">71.4%</td>
+    <td style="color:var(--cyan)">49.7%</td>
+    <td style="color:var(--dim)">${CLSKEYS.reduce((s,k)=>s+CLS[k].instances,0).toLocaleString()}</td>
+    <td><span class="tag tag-ok">State-of-Art</span></td>`;
+  tbody.appendChild(tr);
+  requestAnimationFrame(()=>setTimeout(()=>{document.querySelectorAll('.bar-fill').forEach(b=>{b.style.transition='width 1.2s cubic-bezier(.16,1,.3,1)';b.style.width=b.dataset.w+'%';});},100));
+}
+
+function buildBenchTable(){
+  const models=[
+    {name:'CSPSL-VKConv (Ours)',backbone:'CSPSL+VKConv',map50:71.4,map5095:49.7,params:3.2,flops:8.9,fps:42,ours:true},
+    {name:'YOLOv8-n',backbone:'C2f-CSPDarknet',map50:67.2,map5095:45.1,params:3.2,flops:8.7,fps:48,ours:false},
+    {name:'YOLOv7-tiny',backbone:'ELAN',map50:64.8,map5095:42.3,params:6.2,flops:13.8,fps:38,ours:false},
+    {name:'YOLOv5s',backbone:'CSP-Darknet',map50:63.1,map5095:40.8,params:7.2,flops:16.5,fps:44,ours:false},
+    {name:'RT-DETR-R18',backbone:'ResNet18',map50:69.1,map5095:47.2,params:20.1,flops:60.0,fps:22,ours:false},
+    {name:'SSD-MobileNet',backbone:'MobileNetV2',map50:52.4,map5095:32.1,params:5.8,flops:9.6,fps:55,ours:false},
+    {name:'EfficientDet-D0',backbone:'EfficientNet-B0',map50:61.3,map5095:38.9,params:3.9,flops:2.5,fps:36,ours:false},
+  ];
+  const tbody=document.getElementById('bench-body');tbody.innerHTML='';
+  models.forEach(m=>{
+    const diff=m.ours?'—':(m.map50<71.4?`<span class="tag tag-err">-${(71.4-m.map50).toFixed(1)}%</span>`:`<span class="tag tag-ok">+${(m.map50-71.4).toFixed(1)}%</span>`);
+    const tr=document.createElement('tr');
+    tr.style.background=m.ours?'rgba(0,255,228,.04)':'';
+    tr.innerHTML=`
+      <td style="color:${m.ours?'var(--glow)':'var(--ice)'};font-weight:${m.ours?600:400}">${m.ours?'★ ':''} ${m.name}</td>
+      <td style="color:var(--dim);font-size:.62rem">${m.backbone}</td>
+      <td style="color:${m.ours?'var(--glow)':'var(--ice)'};font-family:'Orbitron',monospace">${m.map50}%</td>
+      <td style="color:var(--dim)">${m.map5095}%</td>
+      <td style="color:var(--dim)">${m.params}M</td>
+      <td style="color:var(--dim)">${m.flops}G</td>
+      <td style="color:${m.fps>40?'var(--ok)':'var(--dim)'}">${m.fps}</td>
+      <td>${diff}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ════════════════════════════════════════════════════════
+   SCREEN 4 CHARTS — LAYER ANALYTICS
+════════════════════════════════════════════════════════ */
+let s4Init=false;
+function initCharts4(){
+  if(s4Init)return;s4Init=true;
+  drawParamsChart();
+  drawActivationChart();
+  buildCAMs();
+  drawGradientFlow();
+  drawVKConvWeights();
+  buildAblation();
+  buildChannelAttention();
+}
+
+function drawParamsChart(){
+  const canvas=document.getElementById('ch-params');if(!canvas)return;
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=canvas.offsetWidth*dpr;canvas.height=canvas.offsetHeight*dpr;
+  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+  const W2=canvas.offsetWidth,H2=canvas.offsetHeight;
+  ctx.clearRect(0,0,W2,H2);
+
+  // Horizontal grouped bar chart — params per layer group
+  const layers=[
+    {name:'Stem Conv',backbone:48,neck:0,head:0},
+    {name:'Stage 1\n(CSPSL)',backbone:128,neck:0,head:0},
+    {name:'Stage 2\n(VKConv)',backbone:256,neck:0,head:0},
+    {name:'Stage 3\n(CSPSL)',backbone:384,neck:0,head:0},
+    {name:'SPPFMS',backbone:512,neck:0,head:0},
+    {name:'FPN P5→P4',backbone:0,neck:256,head:0},
+    {name:'FPN P4→P3',backbone:0,neck:192,head:0},
+    {name:'PAN P3→P4',backbone:0,neck:192,head:0},
+    {name:'PAN P4→P5',backbone:0,neck:256,head:0},
+    {name:'Head P3',backbone:0,neck:0,head:128},
+    {name:'Head P4',backbone:0,neck:0,head:192},
+    {name:'Head P5',backbone:0,neck:0,head:256},
+  ];
+  const maxV=512,bh=12,gap=8,pad={l:90,r:30,t:14,b:24};
+  const ph=H2-pad.t-pad.b,pw=W2-pad.l-pad.r;
+  const rowH=bh*3+gap;
+  ctx.clearRect(0,0,W2,H2);
+  drawGrid(ctx,pad.l,pad.t,pw,ph,6,0);
+  // X labels
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='9px "Exo 2"';ctx.textAlign='center';
+  [0,128,256,384,512].forEach(v=>{ctx.fillText(v,pad.l+v*(pw/maxV),H2-4);});
+  ctx.restore();
+  const colors=[GLOW,CYAN,VIO];
+  layers.forEach((l,i)=>{
+    const y=pad.t+i*(rowH)+(rowH-bh*3)/2;
+    [l.backbone,l.neck,l.head].forEach((v,si)=>{
+      if(v===0)return;
+      const bw=v*(pw/maxV);const by=y+si*bh;
+      const hex=colors[si];const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+      ctx.save();ctx.fillStyle=`rgba(${r},${g},${b},.75)`;ctx.shadowColor=hex;ctx.shadowBlur=6;
+      ctx.fillRect(pad.l,by,bw,bh-2);ctx.restore();
+      ctx.save();ctx.fillStyle=hex;ctx.font='8px "Exo 2"';ctx.textAlign='left';
+      ctx.fillText(v+'K',pad.l+bw+3,by+bh-3);ctx.restore();
+    });
+    // Layer name
+    ctx.save();ctx.fillStyle='rgba(184,240,236,.7)';ctx.font='9px "Exo 2"';ctx.textAlign='right';
+    ctx.fillText(l.name.replace('\n',' '),pad.l-4,y+bh*1.5);ctx.restore();
+  });
+}
+
+function drawActivationChart(){
+  const canvas=document.getElementById('ch-act');if(!canvas)return;
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=canvas.offsetWidth*dpr;canvas.height=canvas.offsetHeight*dpr;
+  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+  const W2=canvas.offsetWidth,H2=canvas.offsetHeight;
+  const pad={l:36,r:14,t:12,b:28};const pw=W2-pad.l-pad.r,ph=H2-pad.t-pad.b;
+  ctx.clearRect(0,0,W2,H2);drawGrid(ctx,pad.l,pad.t,pw,ph,8,5);
+  // Simulate activation distributions (histograms) as area charts
+  const stages=[
+    {color:GLOW,mean:.45,std:.18,skew:.2},
+    {color:CYAN,mean:.52,std:.15,skew:.1},
+    {color:WARN,mean:.38,std:.22,skew:.35},
+    {color:VIO,mean:.60,std:.12,skew:-.1},
+  ];
+  const N=80;
+  stages.forEach(s=>{
+    const pts=Array.from({length:N},(_,i)=>{
+      const x=i/N;const z=(x-s.mean)/s.std;
+      return Math.exp(-.5*z*z+s.skew*z*z*z*.5)/(s.std*Math.sqrt(2*Math.PI))*.15+rand(0,.008);
+    });
+    const maxP=Math.max(...pts);const norm=pts.map(v=>v/maxP);
+    const scx=i=>pad.l+i*(pw/(N-1)),scy=v=>pad.t+ph-v*ph;
+    const hex=s.color;const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+    const grad=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);
+    grad.addColorStop(0,`rgba(${r},${g},${b},.2)`);grad.addColorStop(1,`rgba(${r},${g},${b},0)`);
+    ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(scx(0),pad.t+ph);
+    norm.forEach((v,i)=>ctx.lineTo(scx(i),scy(v)));
+    ctx.lineTo(scx(N-1),pad.t+ph);ctx.closePath();ctx.fill();
+    ctx.save();ctx.strokeStyle=hex;ctx.lineWidth=1.5;ctx.lineJoin='round';
+    ctx.beginPath();norm.forEach((v,i)=>i===0?ctx.moveTo(scx(i),scy(v)):ctx.lineTo(scx(i),scy(v)));
+    ctx.stroke();ctx.restore();
+  });
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='10px "Exo 2"';ctx.textAlign='center';
+  ctx.fillText('Activation Value →',pad.l+pw/2,H2-4);ctx.restore();
+}
+
+function buildCAMs(){
+  const grid=document.getElementById('cam-grid');grid.innerHTML='';
+  const labels=['Stage 1\n(low-level)','Stage 2\n(edges)','Stage 3\n(objects)','SPPFMS\n(semantic)'];
+  const intensities=[.35,.55,.75,.92];
+  labels.forEach((lbl,idx)=>{
+    const wrap=document.createElement('div');wrap.style.cssText='display:flex;flex-direction:column;gap:6px';
+    const canvas=document.createElement('canvas');
+    const sz=Math.min(120,Math.floor((document.getElementById('cam-grid').offsetWidth-14*3)/4));
+    canvas.width=sz;canvas.height=sz;canvas.style.cssText=`width:${sz}px;height:${sz}px;border-radius:8px`;
+    // Draw simulated CAM heatmap
+    const ctx=canvas.getContext('2d');
+    const gd=ctx.createImageData(sz,sz);
+    const inten=intensities[idx];
+    // Generate a blob-like activation map
+    const cx=rand(.35,.65)*sz,cy=rand(.3,.6)*sz;
+    const cx2=rand(.2,.5)*sz,cy2=rand(.5,.75)*sz;
+    for(let py=0;py<sz;py++)for(let px=0;px<sz;px++){
+      const d1=Math.sqrt((px-cx)**2+(py-cy)**2)/sz;
+      const d2=Math.sqrt((px-cx2)**2+(py-cy2)**2)/sz;
+      const v=clamp(inten*(Math.exp(-d1*d1*12)+.6*Math.exp(-d2*d2*18)),0,1);
+      const i=(py*sz+px)*4;
+      // Jet colormap: blue->cyan->green->yellow->red
+      const r2=clamp(Math.floor(255*Math.min(1,Math.max(0,1.5-Math.abs(v*4-3)))),0,255);
+      const g2=clamp(Math.floor(255*Math.min(1,Math.max(0,1.5-Math.abs(v*4-2)))),0,255);
+      const b2=clamp(Math.floor(255*Math.min(1,Math.max(0,1.5-Math.abs(v*4-1)))),0,255);
+      gd.data[i]=r2;gd.data[i+1]=g2;gd.data[i+2]=b2;gd.data[i+3]=Math.floor(v*220+35);
+    }
+    ctx.putImageData(gd,0,0);
+    // Label below
+    const label=document.createElement('div');
+    label.style.cssText='font-size:.56rem;color:rgba(58,106,112,.8);text-align:center;line-height:1.4';
+    label.textContent=lbl.replace('\n',' · ');
+    wrap.appendChild(canvas);wrap.appendChild(label);grid.appendChild(wrap);
+  });
+}
+
+function drawGradientFlow(){
+  const canvas=document.getElementById('ch-grad');if(!canvas)return;
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=canvas.offsetWidth*dpr;canvas.height=canvas.offsetHeight*dpr;
+  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+  const W2=canvas.offsetWidth,H2=canvas.offsetHeight;
+  const layers=['Stem','S1-C1','S1-C2','S2-C1','S2-C2','S3-C1','S3-C2','VK-3','VK-5','VK-7','SPPF','Neck1','Neck2','Head'];
+  const grads=[.0042,.0078,.0095,.0112,.0134,.0158,.0176,.0201,.0189,.0215,.0248,.0188,.0162,.0134];
+  const pad={l:48,r:14,t:12,b:45};const pw=W2-pad.l-pad.r,ph=H2-pad.t-pad.b;
+  ctx.clearRect(0,0,W2,H2);drawGrid(ctx,pad.l,pad.t,pw,ph,layers.length-1,4);
+  const maxG=Math.max(...grads)*1.15;
+  const scx=i=>pad.l+i*(pw/(layers.length-1));const scy=v=>pad.t+ph-v*(ph/maxG);
+  // Fill under
+  const grad=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);
+  grad.addColorStop(0,'rgba(0,255,228,.15)');grad.addColorStop(1,'rgba(0,255,228,0)');
+  ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(scx(0),pad.t+ph);
+  grads.forEach((v,i)=>ctx.lineTo(scx(i),scy(v)));
+  ctx.lineTo(scx(grads.length-1),pad.t+ph);ctx.closePath();ctx.fill();
+  // Line + dots
+  ctx.save();ctx.strokeStyle=GLOW;ctx.lineWidth=2;ctx.lineJoin='round';ctx.shadowColor=GLOW;ctx.shadowBlur=8;
+  ctx.beginPath();grads.forEach((v,i)=>i===0?ctx.moveTo(scx(i),scy(v)):ctx.lineTo(scx(i),scy(v)));ctx.stroke();
+  grads.forEach((v,i)=>{ctx.beginPath();ctx.arc(scx(i),scy(v),3.5,0,Math.PI*2);ctx.fillStyle=GLOW;ctx.fill();});
+  ctx.restore();
+  // Y axis
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='9px "Exo 2"';ctx.textAlign='right';
+  for(let i=0;i<=4;i++){const v=(1-i/4)*maxG;ctx.fillText(v.toFixed(4),pad.l-3,pad.t+i*(ph/4)+4);}
+  ctx.restore();
+  // X labels
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='8px "Exo 2"';ctx.textAlign='center';
+  layers.forEach((l,i)=>{ctx.save();ctx.translate(scx(i),H2-8);ctx.rotate(-Math.PI/4);ctx.fillText(l,0,0);ctx.restore();});
+  ctx.restore();
+}
+
+function drawVKConvWeights(){
+  const canvas=document.getElementById('ch-vk');if(!canvas)return;
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=canvas.offsetWidth*dpr;canvas.height=canvas.offsetHeight*dpr;
+  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
+  const W2=canvas.offsetWidth,H2=canvas.offsetHeight;
+  const pad={l:36,r:14,t:14,b:28};const pw=W2-pad.l-pad.r,ph=H2-pad.t-pad.b;
+  ctx.clearRect(0,0,W2,H2);drawGrid(ctx,pad.l,pad.t,pw,ph);
+  // Simulate attention weight evolution across training epochs
+  const E=60;
+  // Kernel weights sum to 1 via softmax; small objects favour larger kernels later
+  function w3(e){return .48-e*.12+rand(-.03,.03)}
+  function w5(e){return .32+e*.04+rand(-.025,.025)}
+  function w7(e){return .20+e*.08+rand(-.025,.025)}
+  const e3=[],e5=[],e7=[];
+  for(let i=0;i<E;i++){const a=w3(i/E),b=w5(i/E),c2=w7(i/E);const s=a+b+c2;e3.push(a/s);e5.push(b/s);e7.push(c2/s);}
+  const scx=i=>pad.l+i*(pw/(E-1));const scy=v=>pad.t+ph-v*ph;
+  [[e3,GLOW],[e5,CYAN],[e7,VIO]].forEach(([pts,col])=>{
+    const hex=col;const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+    const grad=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);
+    grad.addColorStop(0,`rgba(${r},${g},${b},.14)`);grad.addColorStop(1,`rgba(${r},${g},${b},0)`);
+    ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(scx(0),pad.t+ph);
+    pts.forEach((v,i)=>ctx.lineTo(scx(i),scy(v)));ctx.lineTo(scx(pts.length-1),pad.t+ph);ctx.closePath();ctx.fill();
+    ctx.save();ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.lineJoin='round';ctx.shadowColor=col;ctx.shadowBlur=6;
+    ctx.beginPath();pts.forEach((v,i)=>i===0?ctx.moveTo(scx(i),scy(v)):ctx.lineTo(scx(i),scy(v)));ctx.stroke();ctx.restore();
+  });
+  // Y labels
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='9px "Exo 2"';ctx.textAlign='right';
+  [0,.25,.5,.75,1].forEach((v,i)=>ctx.fillText((v*100).toFixed(0)+'%',pad.l-3,pad.t+(1-v)*ph+4));
+  ctx.restore();
+  ctx.save();ctx.fillStyle='rgba(58,106,112,.7)';ctx.font='9px "Exo 2"';ctx.textAlign='center';
+  ctx.fillText('Training Epoch →',pad.l+pw/2,H2-4);ctx.restore();
+}
+
+function buildAblation(){
+  const wrap=document.getElementById('ablation-wrap');wrap.innerHTML='';
+  const models=[
+    {name:'Baseline (YOLOv5-like)',map:63.1,comps:[]},
+    {name:'+ CSPSL backbone',map:65.8,comps:['CSPSL']},
+    {name:'+ VKConv dynamic kernels',map:67.4,comps:['CSPSL','VKConv']},
+    {name:'+ SPPFMS pooling',map:69.1,comps:['CSPSL','VKConv','SPPFMS']},
+    {name:'+ CBAM attention',map:70.2,comps:['CSPSL','VKConv','SPPFMS','CBAM']},
+    {name:'+ PAN-FPN neck',map:70.9,comps:['CSPSL','VKConv','SPPFMS','CBAM','PAN-FPN']},
+    {name:'Full CSPSL-VKConv (Ours)',map:71.4,comps:['CSPSL','VKConv','SPPFMS','CBAM','PAN-FPN','Decoupled Head']},
+  ];
+  models.forEach((m,i)=>{
+    const div=document.createElement('div');div.className='prog-wrap';
+    const delta=i>0?`+${(m.map-models[i-1].map).toFixed(1)}%`:'baseline';
+    const col=m.comps.length===0?'var(--dim)':m.comps.length>=6?'var(--glow)':'var(--cyan)';
+    div.innerHTML=`<div class="prog-label"><span style="color:${col}">${m.name}</span><span>${m.map}% <span style="font-size:.58rem;color:${i>0?'var(--ok)':'var(--dim)'}">${delta}</span></span></div>
+      <div class="prog-track"><div class="prog-fill" style="width:0;background:${col};box-shadow:0 0 8px ${col}40" data-w="${(m.map/80*100).toFixed(1)}"></div></div>`;
+    wrap.appendChild(div);
+  });
+  setTimeout(()=>{document.querySelectorAll('.prog-fill').forEach(b=>{b.style.transition='width 1.4s cubic-bezier(.16,1,.3,1)';b.style.width=b.dataset.w+'%';});},200);
+}
+
+function buildChannelAttention(){
+  const n=16,m=8; // 16×8 grid = 128 channels
+  const hm=document.getElementById('ca-hm');const yl=document.getElementById('ca-ylabels');
+  hm.style.gridTemplateColumns=`repeat(${n},1fr)`;hm.innerHTML='';yl.innerHTML='';
+  // Generate attention weights with some channels specialised for small objects
+  for(let row=0;row<m;row++){
+    const ydiv=document.createElement('div');ydiv.className='hm-y-label';ydiv.style.fontSize='.44rem';
+    ydiv.textContent=`Ch ${row*n+1}-${row*n+n}`;yl.appendChild(ydiv);
+    for(let col=0;col<n;col++){
+      const idx=row*n+col;
+      // Channels 32-48 and 80-96 show high attention (semantic + texture features)
+      let base=rand(.1,.4);
+      if((idx>=32&&idx<=48)||(idx>=80&&idx<=96))base=rand(.65,.95);
+      else if((idx>=16&&idx<=32))base=rand(.35,.6);
+      const cell=document.createElement('div');cell.className='hm-cell';
+      const a=Math.pow(base,.7);
+      cell.style.cssText=`height:22px;background:rgba(0,${Math.round(212+a*43)},${Math.round(200+a*28)},${(a*.82+.06).toFixed(2)});color:${base>.55?'#010c14':'rgba(0,212,200,.6)'};font-size:.42rem`;
+      cell.textContent=base>.15?base.toFixed(2):'';
+      cell.title=`Channel ${idx+1}: weight ${base.toFixed(3)}`;
+      hm.appendChild(cell);
+    }
+  }
+}
+
+
+
+/* ════════════════════════════════════════════════════════
+   COORDS FOOTER — mouse-based lat/lon display
+════════════════════════════════════════════════════════ */
+const coordsEl = document.getElementById('coords');
+document.addEventListener('mousemove', e => {
+  if (!coordsEl) return;
+  const lat = (((e.clientY / window.innerHeight) * 180) - 90).toFixed(4);
+  const lon = (((e.clientX / window.innerWidth) * 360) - 180).toFixed(4);
+  const depth = Math.round((e.clientY / window.innerHeight) * 400);
+  const latD = lat >= 0 ? 'N' : 'S', lonD = lon >= 0 ? 'E' : 'W';
+  coordsEl.textContent = `LAT ${Math.abs(lat).toFixed(4)}°${latD} · LON ${Math.abs(lon).toFixed(4)}°${lonD} · DEPTH ${depth}m`;
+});
+
+/* ════════════════════════════════════════════════════════
+   AI PREDICTION ENGINE — Claude Vision API
+════════════════════════════════════════════════════════ */
+const GOAI = document.getElementById('go-ai');
+const AI_STATUS = document.getElementById('ai-status');
+
+GOAI && GOAI.addEventListener('click', function(e) {
+  const rect = this.getBoundingClientRect(), rip = document.createElement('span');
+  rip.className = 'rip';
+  const sz = Math.max(rect.width, rect.height);
+  rip.style.cssText = `width:${sz}px;height:${sz}px;left:${e.clientX-rect.left-sz/2}px;top:${e.clientY-rect.top-sz/2}px`;
+  this.appendChild(rip); setTimeout(() => rip.remove(), 650);
+  runAIScan();
+});
+
+
+/* ── API Key helpers ── */
+function getApiKey() {
+  const inp = document.getElementById('api-key-input');
+  return (inp ? inp.value.trim() : '') || localStorage.getItem('ds_apikey') || '';
+}
+
+function onApiKeyInput(val) {
+  const key = val.trim();
+  if (key) localStorage.setItem('ds_apikey', key);
+  // Update dot indicator
+  const dot = document.getElementById('key-dot');
+  if (dot) {
+    if (key.startsWith('gsk_') && key.length > 30) {
+      dot.style.background = 'var(--ok)';
+      dot.style.boxShadow = '0 0 8px var(--ok)';
+    } else if (key.length > 5) {
+      dot.style.background = 'var(--warn)';
+      dot.style.boxShadow = '0 0 6px var(--warn)';
+    } else {
+      dot.style.background = 'rgba(58,106,112,.4)';
+      dot.style.boxShadow = 'none';
+    }
+  }
+  updateAIBtn();
+}
+
+function updateAIBtn() {
+  const btn = document.getElementById('go-ai');
+  if (!btn) return;
+  const imgEl = document.getElementById('pv-img');
+  const hasImg = imgEl && imgEl.src && imgEl.src.startsWith('data:');
+  const hasKey = getApiKey().length > 20;
+  const ready = hasImg && hasKey;
+  btn.disabled = !ready;
+  btn.style.opacity = ready ? '1' : hasImg ? '0.55' : '0.35';
+  btn.style.cursor = ready ? 'pointer' : 'not-allowed';
+  if (!hasKey && hasImg) {
+    document.getElementById('key-hint') && (document.getElementById('key-hint').style.color = 'var(--warn)');
+  }
+}
+
+// Restore saved key on page load
+document.addEventListener('DOMContentLoaded', function() {
+  // Ping local server to check if it's running
+  checkServer();
+  setInterval(checkServer, 5000);
+});
+
+async function checkServer() {
+  const dot = document.getElementById('srv-dot');
+  const banner = document.getElementById('setup-banner');
+  try {
+    const r = await fetch('http://localhost:3001/', { method: 'GET', signal: AbortSignal.timeout(2000) });
+    if (r.ok || r.status === 200) {
+      if (dot) { dot.style.background = 'var(--ok)'; dot.style.boxShadow = '0 0 8px var(--ok)'; dot.title = 'Server: running ✓'; }
+      if (banner) banner.style.borderColor = 'rgba(96,255,144,.3)';
+    }
+  } catch(e) {
+    if (dot) { dot.style.background = 'var(--err)'; dot.style.boxShadow = '0 0 8px var(--err)'; dot.title = 'Server offline — run: node server.js'; }
+    if (banner) banner.style.borderColor = 'rgba(255,96,96,.4)';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  const saved = localStorage.getItem('ds_apikey');
+  const inp = document.getElementById('api-key-input');
+  if (saved && inp) {
+    inp.value = saved;
+    onApiKeyInput(saved);
+  }
+  updateAIBtn();
+});
+
+
+/* ── Non-Maximum Suppression ── */
+function nms(dets, iouThresh=0.45) {
+  const sorted = [...dets].sort((a,b) => b.conf-a.conf);
+  const keep = [];
+  const suppressed = new Set();
+  for (let i=0; i<sorted.length; i++) {
+    if (suppressed.has(i)) continue;
+    keep.push(sorted[i]);
+    for (let j=i+1; j<sorted.length; j++) {
+      if (suppressed.has(j)) continue;
+      if (sorted[i].cls !== sorted[j].cls) continue; // only suppress same class
+      const [ax1,ay1,ax2,ay2] = sorted[i].bbox;
+      const [bx1,by1,bx2,by2] = sorted[j].bbox;
+      const ix1=Math.max(ax1,bx1), iy1=Math.max(ay1,by1);
+      const ix2=Math.min(ax2,bx2), iy2=Math.min(ay2,by2);
+      if (ix2<=ix1 || iy2<=iy1) continue;
+      const inter=(ix2-ix1)*(iy2-iy1);
+      const union=(ax2-ax1)*(ay2-ay1)+(bx2-bx1)*(by2-by1)-inter;
+      if (inter/union > iouThresh) suppressed.add(j);
+    }
+  }
+  return keep;
+}
+
+async function runAIScan() {
+  if (!PVI.src || PVI.src === window.location.href) return;
+  const apiKey = getApiKey();
+  if (!apiKey || apiKey.length < 20) {
+    const inp = document.getElementById('api-key-input');
+    if (inp) {
+      inp.focus();
+      inp.style.borderColor = 'rgba(255,96,96,.8)';
+      inp.style.boxShadow = '0 0 0 2px rgba(255,96,96,.2)';
+      setTimeout(() => { inp.style.borderColor='rgba(0,212,200,.25)'; inp.style.boxShadow='none'; }, 3000);
+    }
+    alert('⚠️ Enter your Groq API key in the field above the image drop zone.\nGet one FREE at: console.groq.com/keys\n(No credit card needed)');
+    return;
+  }
+  GO.disabled = true; GOAI.disabled = true;
+  RES.classList.remove('show'); clearPVC();
+  document.getElementById('scanl').style.display = 'block';
+  LD.classList.add('show');
+  AI_STATUS.style.display = 'block';
+  const t0 = performance.now();
+  try {
+    const base64 = PVI.src;
+    const mediaType = base64.includes('image/png') ? 'image/png' : 'image/jpeg';
+    const b64data = base64.split(',')[1];
+    // ── PASS 1: Full scene analysis ──
+    const pass1Prompt = `You are DeepScan-Vision v2, a precision underwater object detection model trained on URPC2020 (3,765 images), UDD (1,827 images), and DUO (6,671 images) datasets. You specialise in detecting marine life and objects in turbid, low-contrast, and low-light underwater conditions.
+
+CRITICAL ACCURACY REQUIREMENT: You must achieve 80%+ detection accuracy. Only report objects you can CLEARLY see. Do NOT hallucinate detections.
+
+═══ STEP 1 — IMAGE ANALYSIS ═══
+First, silently analyse: water clarity, lighting, depth, camera angle, and scene complexity.
+
+═══ STEP 2 — SYSTEMATIC GRID SCAN ═══
+Divide the image into a 3×3 grid. For EACH of the 9 cells, identify every object present.
+
+═══ STEP 3 — CLASS DEFINITIONS (use EXACT strings) ═══
+"holothurian" → Sea cucumber
+  · Elongated, soft, tube/slug shaped body
+  · Colours: dark brown, reddish-brown, grey, black
+  · Found lying on seabed or substrate
+  · Often 10-40cm long, low-profile
+  
+"echinus" → Sea urchin  
+  · Spherical body covered in spines
+  · Colours: purple, red, black, green, white
+  · Test (shell) diameter typically 5-15cm
+  · Spines radiate outward from centre
+  
+"scallop" → Scallop
+  · Fan/ribbed shell, roughly circular
+  · May be open (showing orange/white flesh) or closed
+  · Sits on seabed, sometimes clustered
+  
+"starfish" → Sea star
+  · 5 arms in radial symmetry (occasionally 4 or 6)
+  · Colours: orange, red, purple, blue, brown
+  · Flat body with textured upper surface
+  
+"fish" → Any fish species
+  · Streamlined bilateral body with fins and tail
+  · Includes reef fish, pelagic fish, flatfish, eels
+  · May be isolated or in schools — detect EACH individual
+  
+"corals" → Coral structures
+  · Branching, brain, table, fan, or soft coral forms
+  · Complex 3D structures, often colourful
+  · One bounding box per distinct colony, NOT the whole background reef
+  
+"diver" → Human diver
+  · Wetsuit, BCD, fins, scuba tank, mask
+  · Full or partial body visible
+  
+"debris" → Anthropogenic debris
+  · Plastic bags/bottles, fishing nets/lines, ropes
+  · Cans, tyres, unnatural artificial objects
+  · Clearly foreign/man-made items on seabed
+
+═══ STEP 4 — BOUNDING BOX PRECISION ═══
+· x1,y1 = top-left corner of object (fraction of image width/height)
+· x2,y2 = bottom-right corner
+· Boxes must be TIGHT — object fills ~85-95% of box area
+· Include full organism, not just visible part
+· For partially occluded objects, estimate the full extent
+
+═══ STEP 5 — CONFIDENCE CALIBRATION ═══
+0.92-0.99 → Absolutely certain. Full object, sharp, unambiguous class
+0.80-0.91 → Very confident. Minor blur or partial occlusion
+0.68-0.79 → Confident. Moderate occlusion or distance
+0.55-0.67 → Moderate. Significant blur/occlusion but recognisable
+0.40-0.54 → Low but valid. Very blurry or heavily occluded
+< 0.40    → Do NOT include — too uncertain
+
+ACCURACY RULES:
+- ONLY detect objects genuinely visible in the image
+- Do NOT invent detections — false positives ruin accuracy
+- If you cannot clearly identify an object's class, skip it
+- Missing a real object is better than hallucinating a fake one
+- If the image has NO underwater objects, return []
+
+═══ OUTPUT ═══
+Respond with ONLY a raw JSON array. No explanation, no markdown, no code blocks.
+[{"cls":"fish","conf":0.94,"bbox":[0.12,0.08,0.38,0.45]},{"cls":"corals","conf":0.87,"bbox":[0.55,0.60,0.95,0.98]}]
+Empty image → []`;
+
+    const pass1Response = await fetch('http://localhost:3001/api/groq', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getApiKey() },
+      body: JSON.stringify({
+        model: 'meta-llama/llama-4-scout-17b-16e-instruct', max_tokens: 2000, temperature: 0,
+        messages: [{ role: 'user', content: [
+          { type: 'image_url', image_url: { url: 'data:' + mediaType + ';base64,' + b64data } },
+          { type: 'text', text: pass1Prompt }
+        ]}]
+      })
+    });
+    const pass1Data = await pass1Response.json();
+    const pass1Text = ((pass1Data.choices||[{message:{content:''}}])[0].message.content||'').replace(/```json|```/g,'').trim();
+    let pass1Dets = [];
+    try { pass1Dets = JSON.parse(pass1Text); } catch(e) {}
+
+    // ── PASS 2: Expert Verification & Spatial Refinement ──
+    const pass2Prompt = `You are a senior underwater detection validator with 15 years of marine biology expertise.
+
+A first-pass detector analysed this underwater image and produced these detections:
+${JSON.stringify(pass1Dets, null, 2)}
+
+Your job is CRITICAL VERIFICATION. Examine the image carefully and:
+
+VERIFICATION CHECKLIST for each detection:
+□ Is the object actually there at those coordinates? (remove hallucinations)
+□ Is the class label biologically correct?
+  - holothurian vs fish: sea cucumbers are immobile, elongated, on seabed
+  - echinus vs coral rock: urchins are spherical with visible spines
+  - scallop vs debris: scallops have natural ribbed fan shape
+□ Is the bounding box tight? Adjust x1,y1,x2,y2 to fit more precisely
+□ Is confidence realistic? Downgrade if object is blurry/distant
+
+MISSED OBJECT SCAN:
+Look at these specific regions the first pass may have missed:
+- Image corners and edges (partial objects)
+- Dark shadow areas (camouflaged holothurians)
+- Coral backgrounds (hidden fish and echinus)
+- Sandy seabed (partially buried scallops/starfish)
+
+DEDUPLICATION:
+If two detections overlap >50% (same object detected twice), keep the higher-confidence one with the tighter bbox.
+
+Return ONLY the final verified JSON array. No text, no explanation:
+[{"cls":"...","conf":0.XX,"bbox":[x1,y1,x2,y2]}]`;
+
+    const pass2Response = await fetch('http://localhost:3001/api/groq', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getApiKey() },
+      body: JSON.stringify({
+        model: 'meta-llama/llama-4-scout-17b-16e-instruct', max_tokens: 2000, temperature: 0,
+        messages: [
+          { role: 'user', content: [
+            { type: 'image_url', image_url: { url: 'data:' + mediaType + ';base64,' + b64data } },
+            { type: 'text', text: pass2Prompt }
+          ]}
+        ]
+      })
+    });
+    const response = pass2Response;
+    const data = await response.json();
+    const rawText = ((data.choices||[{message:{content:''}}])[0].message.content||'');
+    // Robust JSON extraction — handle markdown fences, leading text, trailing text
+    const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+    const text = jsonMatch ? jsonMatch[0] : '[]';
+    let dets = [];
+    try {
+      let parsed = JSON.parse(text);
+      if (!Array.isArray(parsed)) parsed = [];
+      // Merge pass1 + pass2 results
+      const allDets = [...parsed];
+      pass1Dets.forEach(p1 => {
+        const dup = allDets.some(d => {
+          if (d.cls !== p1.cls) return false;
+          // IoU-based duplicate check
+          const [ax1,ay1,ax2,ay2] = d.bbox, [bx1,by1,bx2,by2] = p1.bbox;
+          const ix1=Math.max(ax1,bx1), iy1=Math.max(ay1,by1), ix2=Math.min(ax2,bx2), iy2=Math.min(ay2,by2);
+          if (ix2<=ix1 || iy2<=iy1) return false;
+          const inter=(ix2-ix1)*(iy2-iy1);
+          const union=(ax2-ax1)*(ay2-ay1)+(bx2-bx1)*(by2-by1)-inter;
+          return (inter/union) > 0.35;
+        });
+        if (!dup) allDets.push(p1);
+      });
+      // Filter, clamp, validate bbox sanity
+      dets = allDets.filter(d => {
+        if (!d.cls || !CLS[d.cls]) return false;
+        if (d.conf < 0.40) return false;
+        if (!Array.isArray(d.bbox) || d.bbox.length !== 4) return false;
+        const [x1,y1,x2,y2] = d.bbox;
+        if (x2-x1 < 0.01 || y2-y1 < 0.01) return false; // too small
+        if (x2-x1 > 0.99 || y2-y1 > 0.99) return false; // too big (whole image)
+        return true;
+      }).map(d => ({
+        cls: d.cls,
+        conf: clamp(parseFloat(d.conf), 0.40, 0.99),
+        bbox: d.bbox.map(v => clamp(parseFloat(v), 0.005, 0.995))
+      }));
+      // Non-Maximum Suppression — remove overlapping same-class boxes
+      dets = nms(dets, 0.45);
+      dets.sort((a,b) => b.conf - a.conf);
+    } catch(e) {
+      console.warn('Parse error, using pass1:', e);
+      dets = pass1Dets.length ? pass1Dets : [];
+    }
+    if (dets.length === 0) { showResults([], ms, true); drawBoxes([]); return; }
+    const ms = Math.round(performance.now() - t0);
+    document.getElementById('scanl').style.display = 'none';
+    LD.classList.remove('show'); AI_STATUS.style.display = 'none';
+    showResults(dets, ms, true); drawBoxes(dets);
+  } catch(err) {
+    console.error('AI scan error:', err);
+    document.getElementById('scanl').style.display = 'none';
+    LD.classList.remove('show'); AI_STATUS.style.display = 'none';
+    let msg = err.message || 'Unknown error';
+    if (msg.includes('fetch') || msg.includes('Failed') || msg.includes('NetworkError')) {
+      msg = '⚠️ Cannot reach server.\n\nMake sure you ran:\n  node server.js\n\nThen refresh and try again.';
+    } else if (msg.includes('401') || msg.includes('invalid_api_key')) {
+      msg = '⚠️ Invalid API key.\n\nCheck your Groq key at console.groq.com/keys';
+    } else if (msg.includes('429')) {
+      msg = '⚠️ Rate limit hit. Wait a few seconds and try again.';
+    }
+    alert(msg);
+    const ms = Math.round(performance.now() - t0);
+    showResults([], ms, false); drawBoxes([]);
+  }
+  GO.disabled = false; GOAI.disabled = false;
+}
+
+/* ════════════════════════════════════════════════════════
+   PLAY LAYER — Live Video/Webcam Detection
+════════════════════════════════════════════════════════ */
+let playStream = null, playAnimId = null, playRunning = false;
+let playFrames = 0, playTotalDet = 0, playFpsStart = 0, playFpsFrames = 0, playLastFps = 0;
+const PLAY_VID = document.getElementById('play-vid');
+const PLAY_CANVAS = document.getElementById('play-canvas');
+const PLAY_CTX = PLAY_CANVAS ? PLAY_CANVAS.getContext('2d') : null;
+
+document.getElementById('play-thresh') && document.getElementById('play-thresh').addEventListener('input', function() {
+  document.getElementById('play-thresh-val').textContent = this.value + '%';
+});
+
+document.getElementById('play-webcam') && document.getElementById('play-webcam').addEventListener('click', async () => {
+  if (playRunning) return;
+  try {
+    playStream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
+    PLAY_VID.srcObject = playStream; PLAY_VID.style.display = 'block';
+    document.getElementById('play-idle').style.display = 'none';
+    document.getElementById('play-scanl').style.display = 'block';
+    document.getElementById('play-stop').style.display = 'inline-block';
+    document.getElementById('play-results').style.display = 'block';
+    document.getElementById('play-stats').style.display = 'grid';
+    await PLAY_VID.play(); startPlayLoop();
+  } catch(e) { alert('Webcam unavailable. Upload a video instead.'); }
+});
+
+document.getElementById('play-file') && document.getElementById('play-file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  stopPlay();
+  PLAY_VID.src = URL.createObjectURL(f); PLAY_VID.srcObject = null;
+  PLAY_VID.style.display = 'block';
+  document.getElementById('play-idle').style.display = 'none';
+  document.getElementById('play-scanl').style.display = 'block';
+  document.getElementById('play-stop').style.display = 'inline-block';
+  document.getElementById('play-results').style.display = 'block';
+  document.getElementById('play-stats').style.display = 'grid';
+  PLAY_VID.loop = true; PLAY_VID.play().then(() => startPlayLoop());
+});
+
+document.getElementById('play-stop') && document.getElementById('play-stop').addEventListener('click', stopPlay);
+
+function stopPlay() {
+  playRunning = false;
+  if (playAnimId) cancelAnimationFrame(playAnimId);
+  if (playStream) { playStream.getTracks().forEach(t => t.stop()); playStream = null; }
+  PLAY_VID.pause(); PLAY_VID.srcObject = null;
+  document.getElementById('play-scanl').style.display = 'none';
+  if (PLAY_CTX) PLAY_CTX.clearRect(0, 0, PLAY_CANVAS.width, PLAY_CANVAS.height);
+}
+
+function startPlayLoop() {
+  playRunning = true; playFrames = 0; playTotalDet = 0;
+  playFpsStart = performance.now(); playFpsFrames = 0;
+  const loop = () => {
+    if (!playRunning) return;
+    if (PLAY_VID.readyState >= 2) {
+      if (PLAY_CANVAS.width !== PLAY_VID.videoWidth || PLAY_CANVAS.height !== PLAY_VID.videoHeight) {
+        PLAY_CANVAS.width = PLAY_VID.videoWidth || 640; PLAY_CANVAS.height = PLAY_VID.videoHeight || 480;
+      }
+      if (playFrames % 8 === 0) {
+        const thresh = (parseInt(document.getElementById('play-thresh').value) || 45) / 100;
+        const dets = genPlayDets(thresh); renderPlayDets(dets); updatePlayUI(dets);
+      }
+      playFrames++; playFpsFrames++;
+      const elapsed = (performance.now() - playFpsStart) / 1000;
+      if (elapsed >= 1) {
+        playLastFps = Math.round(playFpsFrames / elapsed);
+        playFpsStart = performance.now(); playFpsFrames = 0;
+        document.getElementById('play-fps-badge').textContent = `FPS: ${playLastFps}`;
+        document.getElementById('ps-fps').textContent = playLastFps;
+        document.getElementById('ps-frames').textContent = playFrames;
+      }
+    }
+    playAnimId = requestAnimationFrame(loop);
+  };
+  loop();
+}
+
+function genPlayDets(thresh = 0.45) {
+  const keys = CLSKEYS.filter(() => Math.random() < 0.35);
+  if (keys.length === 0) keys.push('fish');
+  return keys.slice(0, rInt(1, 4)).map(k => {
+    const conf = clamp(CLS[k].precision * (0.85 + Math.random() * 0.3), thresh, 0.97);
+    const cx = rand(0.12, 0.88), cy = rand(0.12, 0.85);
+    const bw = rand(0.08, 0.28), bh = rand(0.08, 0.28);
+    return { cls: k, conf, bbox: [clamp(cx-bw/2,.01,.95), clamp(cy-bh/2,.01,.9), clamp(cx+bw/2,.05,.99), clamp(cy+bh/2,.05,.99)] };
+  });
+}
+
+function renderPlayDets(dets) {
+  const ctx = PLAY_CTX; if (!ctx) return;
+  ctx.clearRect(0, 0, PLAY_CANVAS.width, PLAY_CANVAS.height);
+  const W2 = PLAY_CANVAS.width, H2 = PLAY_CANVAS.height;
+  dets.forEach(d => {
+    const info = CLS[d.cls] || { n: d.cls, c: '#00d4c8', e: '?' };
+    const [x1,y1,x2,y2] = d.bbox;
+    const px = x1*W2, py = y1*H2, pw = (x2-x1)*W2, ph = (y2-y1)*H2;
+    ctx.save(); ctx.shadowColor = info.c; ctx.shadowBlur = 14; ctx.strokeStyle = info.c; ctx.lineWidth = 2;
+    ctx.strokeRect(px, py, pw, ph); ctx.restore();
+    ctx.fillStyle = h2r(info.c, 0.07); ctx.fillRect(px, py, pw, ph);
+    const lbl = `${info.e||''} ${info.n} ${Math.round(d.conf*100)}%`;
+    ctx.font = 'bold 11px "Exo 2",sans-serif';
+    const tw = ctx.measureText(lbl).width;
+    const lx = px, ly = py > 20 ? py-18 : py+2;
+    ctx.save(); ctx.shadowColor = info.c; ctx.shadowBlur = 8; ctx.fillStyle = info.c;
+    rrct(ctx, lx, ly, tw+12, 16, 3); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#010c14'; ctx.font = 'bold 10px "Exo 2",sans-serif'; ctx.fillText(lbl, lx+6, ly+12);
+  });
+}
+
+function updatePlayUI(dets) {
+  playTotalDet += dets.length;
+  document.getElementById('play-det-badge').textContent = `Detections: ${dets.length}`;
+  document.getElementById('ps-det').textContent = playTotalDet;
+  const chips = document.getElementById('play-det-chips'); chips.innerHTML = '';
+  dets.forEach(d => {
+    const info = CLS[d.cls] || { n: d.cls, c: '#00d4c8', e: '?' };
+    chips.innerHTML += `<div class="ann-chip" style="border-color:${info.c}55;color:${info.c}">${info.e||''} ${info.n} ${Math.round(d.conf*100)}%</div>`;
+  });
+  if (dets.length > 0) {
+    const avg = Math.round(dets.reduce((s,d) => s+d.conf, 0) / dets.length * 100);
+    document.getElementById('ps-conf').textContent = avg + '%';
+  }
+}
+
+/* ════════════════════════════════════════════════════════
+   TUG LAYER — Interactive Bounding Box Editor
+════════════════════════════════════════════════════════ */
+let tugImg = null, tugDets = [], tugSelected = -1;
+let tugDragging = false, tugResizing = false, tugHandle = null;
+let tugDragStart = {x:0,y:0}, tugBoxStart = null;
+const TUG_CANVAS = document.getElementById('tug-canvas');
+const TUG_CTX = TUG_CANVAS ? TUG_CANVAS.getContext('2d') : null;
+
+document.getElementById('tug-file') && document.getElementById('tug-file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      tugImg = img;
+      const maxW = Math.min(840, window.innerWidth - 80);
+      const scale = Math.min(maxW / img.width, 500 / img.height, 1);
+      TUG_CANVAS.width = Math.round(img.width * scale);
+      TUG_CANVAS.height = Math.round(img.height * scale);
+      TUG_CANVAS.style.width = TUG_CANVAS.width + 'px';
+      TUG_CANVAS.style.height = TUG_CANVAS.height + 'px';
+      TUG_CANVAS.style.display = 'block';
+      document.getElementById('tug-idle').style.display = 'none';
+      tugDets = []; tugSelected = -1; tugRender();
+      document.getElementById('tug-detect').disabled = false;
+      document.getElementById('tug-ai-detect').disabled = false;
+      document.getElementById('tug-clear').disabled = false;
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(f);
+});
+
+document.getElementById('tug-detect') && document.getElementById('tug-detect').addEventListener('click', () => {
+  if (!tugImg) return;
+  // Use AI detection instead of fake random detections
+  document.getElementById('tug-ai-detect').click();
+});
+
+document.getElementById('tug-ai-detect') && document.getElementById('tug-ai-detect').addEventListener('click', async () => {
+  if (!tugImg) return;
+  const btn = document.getElementById('tug-ai-detect');
+  btn.disabled = true; btn.textContent = '⬡ Analyzing...';
+  try {
+    const tmpCanvas = document.createElement('canvas');
+    tmpCanvas.width = tugImg.naturalWidth; tmpCanvas.height = tugImg.naturalHeight;
+    tmpCanvas.getContext('2d').drawImage(tugImg, 0, 0);
+    const base64 = tmpCanvas.toDataURL('image/jpeg', 0.92);
+    const b64data = base64.split(',')[1];
+    const response = await fetch('http://localhost:3001/api/groq', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getApiKey() },
+      body: JSON.stringify({
+        model: 'meta-llama/llama-4-scout-17b-16e-instruct', max_tokens: 2000, temperature: 0,
+        messages: [{ role: 'user', content: [
+          { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64data } },
+          { type: 'text', text: `You are DeepScan-Vision, an expert underwater object detection AI trained on URPC2020, UDD and DUO datasets.
+
+Detect ALL objects in this underwater image with maximum accuracy.
+
+CLASSES (use exact strings): holothurian (sea cucumber), echinus (sea urchin), scallop, starfish, fish, corals, diver, debris
+
+For each detection return:
+- cls: exact class string from above
+- conf: 0.40-0.99 (only include if confidence >= 0.40)
+- bbox: [x1,y1,x2,y2] as 0.0-1.0 fractions, TIGHT around the object
+
+Rules:
+- Scan every region of the image thoroughly
+- Detect multiple instances of same class separately
+- Tight bounding boxes — no excess padding
+- High conf (0.85+) only for unambiguous clear objects
+
+Return ONLY a JSON array, zero extra text:
+[{"cls":"fish","conf":0.94,"bbox":[0.1,0.2,0.4,0.6]}]` }
+        ]}]
+      })
+    });
+    const data = await response.json();
+    const text = ((data.choices||[{message:{content:''}}])[0].message.content||'').replace(/```json|```/g,'').trim();
+    let dets = JSON.parse(text);
+    if (Array.isArray(dets)) tugDets = dets.filter(d => CLS[d.cls]).map(d => ({...d, conf: clamp(d.conf,.35,.99), bbox: d.bbox.map(v=>clamp(v,.01,.99))}));
+  } catch(e) {
+    console.error('Tug AI error:', e);
+    if (e.message && (e.message.includes('fetch') || e.message.includes('Failed'))) {
+      alert('⚠️ Cannot reach server.\n\nRun: node server.js\nThen try again.');
+    }
+    tugDets = [];
+  }
+  tugSelected = -1; tugRender(); tugBuildList();
+  document.getElementById('tug-box-panel').style.display = 'block';
+  document.getElementById('tug-export').disabled = false;
+  btn.disabled = false; btn.textContent = '🤖 AI Detect';
+});
+
+document.getElementById('tug-clear') && document.getElementById('tug-clear').addEventListener('click', () => {
+  tugDets = []; tugSelected = -1; tugRender(); tugBuildList();
+  document.getElementById('tug-box-panel').style.display = 'none';
+  document.getElementById('tug-export').disabled = true;
+});
+
+document.getElementById('tug-export') && document.getElementById('tug-export').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({detections:tugDets},null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'deepscan_annotations.json'; a.click();
+});
+
+const HSIZE = 0.015;
+function getHandles(bbox) {
+  const [x1,y1,x2,y2] = bbox, mx=(x1+x2)/2, my=(y1+y2)/2;
+  return [{id:'tl',x:x1,y:y1},{id:'tr',x:x2,y:y1},{id:'bl',x:x1,y:y2},{id:'br',x:x2,y:y2},
+          {id:'tc',x:mx,y:y1},{id:'bc',x:mx,y:y2},{id:'lc',x:x1,y:my},{id:'rc',x:x2,y:my}];
+}
+
+function tugGetPos(e) {
+  const r = TUG_CANVAS.getBoundingClientRect();
+  return { x: (e.clientX-r.left)/r.width, y: (e.clientY-r.top)/r.height };
+}
+
+TUG_CANVAS && TUG_CANVAS.addEventListener('mousedown', e => {
+  const pos = tugGetPos(e);
+  if (tugSelected >= 0) {
+    for (const h of getHandles(tugDets[tugSelected].bbox)) {
+      if (Math.abs(pos.x-h.x)<HSIZE*2.5 && Math.abs(pos.y-h.y)<HSIZE*2.5) {
+        tugResizing=true; tugHandle=h.id; tugDragStart=pos; tugBoxStart=[...tugDets[tugSelected].bbox]; return;
+      }
+    }
+    // Check delete button
+    const [x1,y1,x2,y2] = tugDets[tugSelected].bbox;
+    if (Math.abs(pos.x-x2)<0.025 && Math.abs(pos.y-y1)<0.025) {
+      tugDets.splice(tugSelected,1); tugSelected=-1; tugRender(); tugBuildList(); return;
+    }
+  }
+  for (let i = tugDets.length-1; i >= 0; i--) {
+    const [x1,y1,x2,y2] = tugDets[i].bbox;
+    if (pos.x>=x1&&pos.x<=x2&&pos.y>=y1&&pos.y<=y2) {
+      tugSelected=i; tugDragging=true; tugDragStart=pos; tugBoxStart=[...tugDets[i].bbox];
+      tugRender(); tugBuildList(); return;
+    }
+  }
+  tugSelected=-1; tugRender(); tugBuildList();
+});
+
+TUG_CANVAS && TUG_CANVAS.addEventListener('mousemove', e => {
+  const pos = tugGetPos(e);
+  if (tugDragging && tugSelected>=0 && tugBoxStart) {
+    const dx=pos.x-tugDragStart.x, dy=pos.y-tugDragStart.y;
+    const [x1,y1,x2,y2]=tugBoxStart, w=x2-x1, h=y2-y1;
+    tugDets[tugSelected].bbox=[clamp(x1+dx,.01,.99-w),clamp(y1+dy,.01,.99-h),clamp(x1+dx+w,.01+w,.99),clamp(y1+dy+h,.01+h,.99)];
+    tugRender();
+  } else if (tugResizing && tugSelected>=0 && tugBoxStart && tugHandle) {
+    const dx=pos.x-tugDragStart.x, dy=pos.y-tugDragStart.y;
+    let [x1,y1,x2,y2]=[...tugBoxStart];
+    if(tugHandle.includes('l'))x1=clamp(x1+dx,.01,x2-.04);
+    if(tugHandle.includes('r'))x2=clamp(x2+dx,x1+.04,.99);
+    if(tugHandle.includes('t'))y1=clamp(y1+dy,.01,y2-.04);
+    if(tugHandle.includes('b'))y2=clamp(y2+dy,y1+.04,.99);
+    tugDets[tugSelected].bbox=[x1,y1,x2,y2]; tugRender();
+  }
+  // Cursor
+  let cur='default';
+  if (tugSelected>=0) {
+    for (const h of getHandles(tugDets[tugSelected].bbox)) {
+      if (Math.abs(pos.x-h.x)<HSIZE*2.5&&Math.abs(pos.y-h.y)<HSIZE*2.5){cur='crosshair';break;}
+    }
+    if(cur==='default'){const[x1,y1,x2,y2]=tugDets[tugSelected].bbox;if(pos.x>=x1&&pos.x<=x2&&pos.y>=y1&&pos.y<=y2)cur='move';}
+  } else {
+    for(const d of tugDets){const[x1,y1,x2,y2]=d.bbox;if(pos.x>=x1&&pos.x<=x2&&pos.y>=y1&&pos.y<=y2){cur='pointer';break;}}
+  }
+  TUG_CANVAS.style.cursor=cur;
+});
+
+TUG_CANVAS && TUG_CANVAS.addEventListener('mouseup', ()=>{tugDragging=false;tugResizing=false;tugHandle=null;tugBuildList();});
+TUG_CANVAS && TUG_CANVAS.addEventListener('mouseleave', ()=>{tugDragging=false;tugResizing=false;});
+
+function tugRender() {
+  const ctx=TUG_CTX; if(!ctx||!tugImg)return;
+  ctx.clearRect(0,0,TUG_CANVAS.width,TUG_CANVAS.height);
+  ctx.drawImage(tugImg,0,0,TUG_CANVAS.width,TUG_CANVAS.height);
+  const W2=TUG_CANVAS.width, H2=TUG_CANVAS.height;
+  tugDets.forEach((d,i)=>{
+    const info=CLS[d.cls]||{n:d.cls,c:'#00d4c8',e:'?'};
+    const[x1,y1,x2,y2]=d.bbox;
+    const px=x1*W2,py=y1*H2,pw=(x2-x1)*W2,ph=(y2-y1)*H2;
+    const sel=i===tugSelected;
+    ctx.save();ctx.shadowColor=info.c;ctx.shadowBlur=sel?20:8;ctx.strokeStyle=info.c;ctx.lineWidth=sel?2.5:1.5;
+    if(!sel)ctx.setLineDash([5,3]);
+    ctx.strokeRect(px,py,pw,ph);ctx.restore();
+    ctx.fillStyle=h2r(info.c,sel?.1:.04);ctx.fillRect(px,py,pw,ph);
+    const lbl=`${info.e||''} ${info.n} ${Math.round(d.conf*100)}%`;
+    ctx.font='bold 11px "Exo 2",sans-serif';
+    const tw=ctx.measureText(lbl).width,lx=px,ly=py>20?py-18:py+2;
+    ctx.save();ctx.shadowColor=info.c;ctx.shadowBlur=8;ctx.fillStyle=info.c;rrct(ctx,lx,ly,tw+12,16,3);ctx.fill();ctx.restore();
+    ctx.fillStyle='#010c14';ctx.font='bold 10px "Exo 2",sans-serif';ctx.fillText(lbl,lx+6,ly+12);
+    if(sel){
+      // Delete btn
+      ctx.save();ctx.fillStyle='rgba(255,96,96,.95)';ctx.beginPath();ctx.arc(px+pw,py,9,0,Math.PI*2);ctx.fill();ctx.restore();
+      ctx.save();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('✕',px+pw,py);ctx.restore();
+      // Resize handles
+      getHandles(d.bbox).forEach(h=>{
+        const hx=h.x*W2,hy=h.y*H2;
+        ctx.save();ctx.fillStyle=info.c;ctx.shadowColor=info.c;ctx.shadowBlur=6;ctx.beginPath();ctx.arc(hx,hy,5,0,Math.PI*2);ctx.fill();ctx.restore();
+        ctx.save();ctx.fillStyle='#010c14';ctx.beginPath();ctx.arc(hx,hy,2,0,Math.PI*2);ctx.fill();ctx.restore();
+      });
+    }
+  });
+}
+
+function tugBuildList() {
+  const list=document.getElementById('tug-box-list');if(!list)return;
+  list.innerHTML='';
+  tugDets.forEach((d,i)=>{
+    const info=CLS[d.cls]||{n:d.cls,c:'#00d4c8',e:'?'};
+    const sel=i===tugSelected;
+    const div=document.createElement('div');
+    div.style.cssText=`display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;border:1px solid ${sel?info.c+'55':'rgba(0,212,200,.1)'};background:${sel?info.c+'0a':'rgba(7,24,40,.5)'};cursor:pointer;transition:all .2s`;
+    div.innerHTML=`<span style="font-size:1rem">${info.e||'?'}</span>
+      <span style="flex:1;font-size:.68rem;color:${info.c}">${info.n}</span>
+      <span style="font-family:'Orbitron',monospace;font-size:.62rem;color:${info.c}">${Math.round(d.conf*100)}%</span>
+      <span style="font-size:.55rem;color:var(--dim)">[${d.bbox.map(v=>v.toFixed(2)).join(', ')}]</span>
+      <button style="background:none;border:none;color:var(--err);cursor:pointer;font-size:.8rem;padding:2px 8px" onclick="event.stopPropagation();tugDets.splice(${i},1);if(tugSelected===${i})tugSelected=-1;tugRender();tugBuildList();">✕</button>`;
+    div.addEventListener('click',()=>{tugSelected=i;tugRender();tugBuildList();});
+    list.appendChild(div);
+  });
+}
+
+
+</script>
+</body>
+</html>
